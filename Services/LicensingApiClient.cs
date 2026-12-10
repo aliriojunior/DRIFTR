@@ -16,9 +16,12 @@ public sealed class LicensingApiClient : IDisposable
     public LicensingApiClient(HttpClient? httpClient = null, Uri? baseUri = null)
     {
         _ownsClient = httpClient is null;
-        _httpClient = httpClient ?? new HttpClient { Timeout = TimeSpan.FromSeconds(12) };
+        _httpClient = httpClient ?? new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(12) };
         _httpClient.BaseAddress = baseUri ?? AppConfig.LicensingApiBaseUri;
     }
+
+    internal bool UsesOfficialLicenseEndpoint => _ownsClient &&
+        _httpClient.BaseAddress == new Uri(AppConfig.DefaultLicensingApiUrl);
 
     public async Task RegisterAsync(string email, string password, CancellationToken cancellationToken = default) =>
         await SendAsync<object>(HttpMethod.Post, "auth/register", new RegisterRequest(email, password), null, cancellationToken);
@@ -77,6 +80,40 @@ public sealed class LicensingApiClient : IDisposable
             cancellationToken);
     }
 
+    public Task<PrepaidCatalogResponse> GetPrepaidOffersAsync(
+        string token,
+        CancellationToken cancellationToken = default) =>
+        SendAsync<PrepaidCatalogResponse>(HttpMethod.Get, "billing/prepaid-offers", null, token, cancellationToken);
+
+    public Task<PrepaidCheckoutStateResponse> GetPrepaidCheckoutStateAsync(
+        string token,
+        string? offer,
+        CancellationToken cancellationToken = default)
+    {
+        string path = "billing/prepaid-checkout";
+        if (offer is not null)
+        {
+            PrepaidBillingPolicy.RequireKnownOffer(offer);
+            path += "?offer=" + Uri.EscapeDataString(offer);
+        }
+
+        return SendAsync<PrepaidCheckoutStateResponse>(HttpMethod.Get, path, null, token, cancellationToken);
+    }
+
+    public Task<PrepaidCheckoutResponse> CreatePrepaidCheckoutAsync(
+        string token,
+        string offer,
+        CancellationToken cancellationToken = default)
+    {
+        PrepaidBillingPolicy.RequireKnownOffer(offer);
+        return SendAsync<PrepaidCheckoutResponse>(
+            HttpMethod.Post,
+            "billing/prepaid-checkout",
+            new PrepaidCheckoutRequest(offer),
+            token,
+            cancellationToken);
+    }
+
     public Task<DeviceResponse> ActivateDeviceAsync(
         string token,
         DeviceIdentity identity,
@@ -99,6 +136,13 @@ public sealed class LicensingApiClient : IDisposable
             token,
             cancellationToken);
 
+#if DRIFTR_OWNER_PREVIEW
+    internal Task<OwnerPreviewLeaseResponse> GetOwnerPreviewMemoryLeaseAsync(
+        string token, string deviceId, CancellationToken cancellationToken) =>
+        SendAsync<OwnerPreviewLeaseResponse>(HttpMethod.Post, "license/owner-preview-memory",
+            new LicenseValidationRequest(deviceId), token, cancellationToken);
+#endif
+
     public Task<DeviceResponse> DeactivateDeviceAsync(
         string token,
         string deviceId,
@@ -118,6 +162,7 @@ public sealed class LicensingApiClient : IDisposable
         CancellationToken cancellationToken)
     {
         using var request = new HttpRequestMessage(method, path);
+        if (path is "license/me" or "license/validate") request.Headers.Add("X-DRIFTR-Entitlement-Version", "2");
         if (payload is not null)
         {
             request.Content = JsonContent.Create(payload);

@@ -1,0 +1,97 @@
+<UserControl x:Class="PokeQuad.Controls.ArrangementSections"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:p="clr-namespace:PokeQuad.Presentation"
+    xmlns:local="clr-namespace:PokeQuad.Controls">
+    <UserControl.Resources>
+        <local:SessionStateBrushConverter x:Key="FavoriteStateBrush"/>
+        <BooleanToVisibilityConverter x:Key="VisibleWhenTrue"/>
+        <Style x:Key="Section" TargetType="Border">
+            <Setter Property="BorderBrush" Value="{StaticResource Brush.Stroke}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="{StaticResource Radius.Card}"/>
+            <Setter Property="Padding" Value="8,4"/>
+            <Setter Property="Margin" Value="0,0,0,4"/>
+        </Style>
+        <Style x:Key="Detail" TargetType="TextBlock" BasedOn="{StaticResource Text.Caption}">
+            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Density, RelativeSource={RelativeSource AncestorType=local:SidebarView}}" Value="Compact">
+                    <Setter Property="Visibility" Value="Collapsed"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+    </UserControl.Resources>
+    <StackPanel>
+        <Border Style="{StaticResource Section}">
+            <StackPanel>
+                <TextBlock Text="{p:T sidebar.favorites}" Style="{StaticResource Text.Overline}" Margin="2,4"/>
+                <TextBlock x:Name="FavoritesHint" Text="{p:T arr.favorites.empty}" Style="{StaticResource Text.Caption}" TextWrapping="Wrap" Margin="2,0,2,4"/>
+                <ScrollViewer MaxHeight="92" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <ItemsControl x:Name="FavoritesList" AutomationProperties.AutomationId="FavoriteRows">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource Button.IconSmall}" Content="&#xE712;"
+                                            Tag="{Binding}" Click="FavoriteMenu_Click" ToolTip="{p:T sidebar.favorites}"
+                                            AutomationProperties.Name="{p:T sidebar.favorites}"/>
+                                    <Button Style="{StaticResource Button.Ghost}" HorizontalContentAlignment="Stretch" Tag="{Binding}"
+                                            Click="OpenFavorite_Click" IsEnabled="{Binding Available}" ToolTipService.ShowOnDisabled="True"
+                                            AutomationProperties.Name="{Binding Label}" AutomationProperties.HelpText="{Binding Row.AccessibleStatus}">
+                                        <Button.ToolTip>
+                                            <StackPanel>
+                                                <TextBlock Text="{Binding Tooltip}"/>
+                                                <TextBlock Text="{Binding Row.AccessibleStatus}"/>
+                                            </StackPanel>
+                                        </Button.ToolTip>
+                                        <DockPanel>
+                                            <Ellipse DockPanel.Dock="Left" Width="6" Height="6" Margin="0,0,7,0"
+                                                     VerticalAlignment="Center" Visibility="{Binding HasAccount, Converter={StaticResource VisibleWhenTrue}}"
+                                                     Fill="{Binding Row.State, Converter={StaticResource FavoriteStateBrush}}"/>
+                                            <local:GameAvatar DockPanel.Dock="Left" Size="20" Margin="0,0,6,0"
+                                                              Initials="{Binding Row.Initials}" ColorIndex="{Binding Row.ColorIndex}"
+                                                              Visibility="{Binding HasGame, Converter={StaticResource VisibleWhenTrue}}"/>
+                                            <StackPanel>
+                                                <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock Text="{Binding Row.AccessibleStatus}" Style="{StaticResource Detail}"/>
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </Button>
+                                </DockPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+            </StackPanel>
+        </Border>
+        <Border Style="{StaticResource Section}">
+            <StackPanel>
+                <DockPanel>
+                    <Button x:Name="SaveWorkspaceButton" DockPanel.Dock="Right" Style="{StaticResource Button.IconSmall}"
+                            Content="&#xE710;" Click="Save_Click" ToolTip="{p:T arr.saveCurrent}"
+                            AutomationProperties.Name="{p:T arr.saveCurrent}" AutomationProperties.AutomationId="SaveWorkspace"/>
+                    <TextBlock Text="{p:T sidebar.workspaces}" Style="{StaticResource Text.Overline}" VerticalAlignment="Center" Margin="2,0"/>
+                </DockPanel>
+                <ScrollViewer MaxHeight="78" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <ItemsControl x:Name="WorkspacesList" AutomationProperties.AutomationId="WorkspaceRows">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource Button.IconSmall}" Content="&#xE712;"
+                                            Tag="{Binding}" Click="WorkspaceMenu_Click" ToolTip="{p:T sidebar.workspaces}"
+                                            AutomationProperties.Name="{p:T sidebar.workspaces}"/>
+                                    <Button Style="{StaticResource Button.Ghost}" HorizontalContentAlignment="Left" Tag="{Binding}"
+                                            Click="OpenWorkspace_Click" ToolTip="{p:T arr.review}" AutomationProperties.Name="{Binding Name}">
+                                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/>
+                                    </Button>
+                                </DockPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+                <TextBlock x:Name="Notice" Style="{StaticResource Text.Caption}" TextWrapping="Wrap" MaxHeight="48"
+                           Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
+            </StackPanel>
+        </Border>
+    </StackPanel>
+</UserControl>

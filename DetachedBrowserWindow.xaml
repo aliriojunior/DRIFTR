@@ -1,21 +1,34 @@
 <Window x:Class="PokeQuad.DetachedBrowserWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="DRIFTR" Width="1000" Height="700" MinWidth="480" MinHeight="360"
-        Background="{StaticResource BackgroundBrush}" Foreground="{StaticResource TextBrush}" Icon="{StaticResource DriftrWindowIcon}"
-        ShowInTaskbar="True" WindowStartupLocation="Manual" Closing="Window_Closing">
+        xmlns:p="clr-namespace:PokeQuad.Presentation"
+        Title="DRIFTR" Width="1000" Height="700" MinWidth="480" MinHeight="360" UseLayoutRounding="True"
+        Background="{StaticResource Brush.Canvas}" Foreground="{StaticResource Brush.Text}" Icon="{StaticResource DriftrWindowIcon}"
+        FontFamily="{StaticResource Font.UI}" ShowInTaskbar="True" WindowStartupLocation="Manual" Closing="Window_Closing">
     <Grid>
-        <Grid.RowDefinitions><RowDefinition Height="42"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-        <Border Grid.Row="0" Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1">
-            <Grid Margin="10,0">
+        <Grid.RowDefinitions><RowDefinition Height="40"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+        <Border Grid.Row="0" Background="{StaticResource Brush.Chrome}" BorderBrush="{StaticResource Brush.Stroke}" BorderThickness="0,0,0,1">
+            <Grid Margin="12,0,8,0">
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="DRIFTR" Foreground="{StaticResource BrandBrush}" FontSize="15" FontWeight="Bold"/>
-                    <TextBlock x:Name="AccountTitle" Margin="10,0,0,0" VerticalAlignment="Center" FontWeight="SemiBold"/>
+                    <Image Source="{StaticResource DriftrWindowIcon}" Width="16" Height="16" RenderOptions.BitmapScalingMode="HighQuality" VerticalAlignment="Center"/>
+                    <Border Style="{StaticResource Pill}" Margin="10,0,0,0" Padding="7,0" VerticalAlignment="Center">
+                        <TextBlock x:Name="PositionText" FontSize="{StaticResource Type.Caption}" Foreground="{StaticResource Brush.TextSecondary}"/>
+                    </Border>
+                    <TextBlock x:Name="AccountTitle" Margin="10,0,0,0" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="{StaticResource Type.Body}"
+                               TextTrimming="CharacterEllipsis" MaxWidth="420"/>
                 </StackPanel>
-                <Button x:Name="DockBackButton" AutomationProperties.AutomationId="DockBack" Content="DOCK BACK"
-                        HorizontalAlignment="Right" VerticalAlignment="Center" MinWidth="90" Click="DockBackButton_Click"/>
+                <Button x:Name="DockBackButton" AutomationProperties.AutomationId="DockBack" Style="{StaticResource Button.Ghost}"
+                        HorizontalAlignment="Right" VerticalAlignment="Center" Height="28" Padding="10,0" Click="DockBackButton_Click"
+                        ToolTip="{p:T detached.dock.tooltip}" AutomationProperties.Name="{p:T detached.dock}">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource Text.Icon}" FontSize="12" Text="&#xE8A7;" Margin="0,0,7,0" RenderTransformOrigin="0.5,0.5">
+                            <TextBlock.RenderTransform><ScaleTransform ScaleX="-1"/></TextBlock.RenderTransform>
+                        </TextBlock>
+                        <TextBlock Text="{p:T detached.dock}" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
             </Grid>
         </Border>
-        <ContentControl x:Name="BrowserHost" Grid.Row="1"/>
+        <ContentControl x:Name="BrowserHost" Grid.Row="1" Focusable="False"/>
     </Grid>
 </Window>

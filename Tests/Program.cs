@@ -7,6 +7,52 @@ using PokeQuad.Config;
 using PokeQuad.Models;
 using PokeQuad.Services;
 
+#if DRIFTR_OWNER_PREVIEW
+// Only these fixtures may run with the preview build, which has a deliberately fixed data directory.
+return OwnerPreviewContractTests.Run();
+#else
+if (args is ["--resource-fixture-shots", var fixtureShots])
+    return ResourceInterfaceTests.FixtureShots(fixtureShots);
+
+if (args is ["--arrangement-worker", var workerRoot, var workerName])
+    return ArrangementTests.RunWorker(workerRoot, workerName);
+
+if (args is ["--resource-controls-tests"])
+{
+    try
+    {
+        ResourceControlsTests.Run();
+        return 0;
+    }
+    catch (InvalidOperationException exception)
+    {
+        Console.Error.WriteLine(exception);
+        return 1;
+    }
+}
+
+if (args is ["--resource-controls-shots", var controlsShots])
+    return ResourceInterfaceTests.FixtureShots(controlsShots, controlsOnly: true);
+
+if (args is ["--resource-tests"])
+{
+    try
+    {
+        ResourceMonitoringTests.Run();
+        ResourceHardeningTests.Run();
+        ResourceInterfaceTests.Run();
+        ResourcePolicyTests.Run();
+        MemoryAdapterTests.Run();
+        ResourceControlsTests.Run();
+        return 0;
+    }
+    catch (InvalidOperationException exception)
+    {
+        Console.Error.WriteLine(exception);
+        return 1;
+    }
+}
+
 string root = Path.Combine(Path.GetTempPath(), $"DRIFTR-tests-{Guid.NewGuid():N}");
 string currentRoot = Path.Combine(root, "current");
 string legacyRoot = Path.Combine(root, "legacy");
@@ -46,6 +92,21 @@ try
     await TestSignOutFlowsAsync(Path.Combine(root, "logout"));
     await TestDeactivationPreservesIdentityAndProfilesAsync(Path.Combine(root, "deactivate"));
     await TestEntitlementsAfterRefreshAsync(Path.Combine(root, "entitlements"));
+    await PrepaidCheckoutTests.RunAsync(Path.Combine(root, "prepaid"));
+    await SessionFoundationTests.RunAsync(Path.Combine(root, "session-foundation"));
+    await DynamicSessionTests.RunAsync(Path.Combine(root, "dynamic-sessions"));
+    await LibraryWorkspaceTests.RunAsync(Path.Combine(root, "library-workspace"));
+    ResourceMonitoringTests.Run();
+    ResourceHardeningTests.Run();
+    ResourceInterfaceTests.Run();
+    ResourcePolicyTests.Run();
+    MemoryAdapterTests.Run();
+    ResourceControlsTests.Run();
+    PresentationTests.Run(Path.Combine(root, "presentation"));
+    IsolationTests.Run(Path.Combine(root, "isolation"));
+    await ArrangementTests.RunAsync(Path.Combine(root, "arrangements"));
+    IntegratedWorkspaceTests.Run(Path.Combine(root, "integrated-workspaces"));
+    await CapacityTests.RunAsync(Path.Combine(root, "capacity"));
     TestMigration(legacyRoot, currentRoot);
     Console.WriteLine("All DRIFTR tests passed.");
     return 0;
@@ -648,7 +709,7 @@ static async Task TestApiContractAsync()
 {
     var handler = new RecordingHandler();
     using var client = new HttpClient(handler) { BaseAddress = new Uri("http://localhost/") };
-    using var api = new LicensingApiClient(client);
+    using var api = new LicensingApiClient(client, TestEndpoints.LocalApi);
     await api.ActivateDeviceAsync("token", new DeviceIdentity("opaque", "desktop"));
     using JsonDocument json = JsonDocument.Parse(handler.Body!);
     Assert(json.RootElement.GetProperty("device_id").GetString() == "opaque", "API sends snake_case device_id.");
@@ -664,7 +725,7 @@ static async Task TestBillingCheckoutContractAsync()
         var handler = new ScenarioHandler(request => Task.FromResult(JsonResponse(
             $"{{\"provider\":\"mercado_pago\",\"checkout_session_id\":\"checkout-123\",\"checkout_url\":\"https://checkout.example/session\",\"plan\":\"{plan}\",\"currency\":\"BRL\",\"amount_minor\":{(plan == BillingPolicy.ProMonthly ? 990 : 9900)},\"billing_interval\":\"{(plan == BillingPolicy.ProMonthly ? "month" : "year")}\"}}")));
         using var http = new HttpClient(handler) { BaseAddress = new Uri("http://localhost/") };
-        using var api = new LicensingApiClient(http);
+        using var api = new LicensingApiClient(http, TestEndpoints.LocalApi);
         BillingCheckoutResponse response = await api.CreateBillingCheckoutAsync("billing-token", plan);
         RequestSnapshot request = handler.Requests.Single();
         using JsonDocument payload = JsonDocument.Parse(request.Body!);
@@ -710,7 +771,7 @@ static async Task TestCheckoutAndAuthoritativeEntitlementRefreshAsync(string pat
         _ => StandardResponse(request)
     }));
     using var http = new HttpClient(handler) { BaseAddress = new Uri("http://localhost/") };
-    using var api = new LicensingApiClient(http);
+    using var api = new LicensingApiClient(http, TestEndpoints.LocalApi);
     var coordinator = new LicenseCoordinator(api, new DeviceIdentityService(path), store);
     LicensingSession initial = (await coordinator.TryResumeAsync())!;
     int validationsBeforeCheckout = handler.Count("/license/validate");
@@ -742,7 +803,7 @@ static async Task TestLoginStoresRefreshSessionAsync(string path)
         return StandardResponse(request);
     });
     using var http = new HttpClient(handler) { BaseAddress = new Uri("http://localhost/") };
-    using var api = new LicensingApiClient(http);
+    using var api = new LicensingApiClient(http, TestEndpoints.LocalApi);
     var store = new AuthSessionService(path);
     var coordinator = new LicenseCoordinator(api, new DeviceIdentityService(path), store);
     LicensingSession session = await coordinator.SignInAsync("user@example.com", "never-persist-this");
@@ -774,7 +835,7 @@ static async Task TestProactiveRefreshAndSingleFlightAsync(string path)
         return StandardResponse(request);
     });
     using var http = new HttpClient(handler) { BaseAddress = new Uri("http://localhost/") };
-    using var api = new LicensingApiClient(http);
+    using var api = new LicensingApiClient(http, TestEndpoints.LocalApi);
     var coordinator = new LicenseCoordinator(api, new DeviceIdentityService(path), store);
     LicensingSession?[] sessions = await Task.WhenAll(
         coordinator.TryResumeAsync(),
@@ -816,7 +877,7 @@ static async Task TestAdaptiveProactiveWindowsAsync(string path)
             return Task.FromResult(StandardResponse(request));
         });
         using var http = new HttpClient(handler) { BaseAddress = new Uri("http://localhost/") };
-        using var api = new LicensingApiClient(http);
+        using var api = new LicensingApiClient(http, TestEndpoints.LocalApi);
         var coordinator = new LicenseCoordinator(api, new DeviceIdentityService(casePath), store);
         _ = await coordinator.TryResumeAsync();
         Assert(refreshCalls == expectedRefreshes,
@@ -836,7 +897,7 @@ static async Task TestUnauthorizedRetryAndRetryLimitAsync(string path)
         _ => StandardResponse(request)
     }));
     using (var http = new HttpClient(handler) { BaseAddress = new Uri("http://localhost/") })
-    using (var api = new LicensingApiClient(http))
+    using (var api = new LicensingApiClient(http, TestEndpoints.LocalApi))
     {
         var coordinator = new LicenseCoordinator(api, new DeviceIdentityService(successPath), store);
         _ = await coordinator.TryResumeAsync();
@@ -854,7 +915,7 @@ static async Task TestUnauthorizedRetryAndRetryLimitAsync(string path)
         _ => StandardResponse(request)
     }));
     using var failureHttp = new HttpClient(failureHandler) { BaseAddress = new Uri("http://localhost/") };
-    using var failureApi = new LicensingApiClient(failureHttp);
+    using var failureApi = new LicensingApiClient(failureHttp, TestEndpoints.LocalApi);
     var failureCoordinator = new LicenseCoordinator(
         failureApi,
         new DeviceIdentityService(failurePath),
@@ -877,7 +938,7 @@ static async Task TestPermanentRefreshFailuresAsync(string path)
                 ? ErrorResponse(HttpStatusCode.Unauthorized, code)
                 : StandardResponse(request)));
         using var http = new HttpClient(handler) { BaseAddress = new Uri("http://localhost/") };
-        using var api = new LicensingApiClient(http);
+        using var api = new LicensingApiClient(http, TestEndpoints.LocalApi);
         var coordinator = new LicenseCoordinator(api, new DeviceIdentityService(casePath), store);
         LicensingException exception = await AssertThrowsAsync<LicensingException>(() => coordinator.TryResumeAsync());
         Assert(exception.Kind == LicensingErrorKind.SessionExpired && store.Load() is null,
@@ -893,7 +954,7 @@ static async Task TestNetworkFailurePreservesSessionAsync(string path)
         ? Task.FromException<HttpResponseMessage>(new HttpRequestException("offline"))
         : Task.FromResult(StandardResponse(request)));
     using var http = new HttpClient(handler) { BaseAddress = new Uri("http://localhost/") };
-    using var api = new LicensingApiClient(http);
+    using var api = new LicensingApiClient(http, TestEndpoints.LocalApi);
     var coordinator = new LicenseCoordinator(api, new DeviceIdentityService(path), store);
     LicensingException exception = await AssertThrowsAsync<LicensingException>(() => coordinator.TryResumeAsync());
     Assert(exception.Kind == LicensingErrorKind.Network && store.Load()?.RefreshToken == "refresh-old",
@@ -907,7 +968,7 @@ static async Task TestSignOutFlowsAsync(string path)
     normalStore.Save(FreshSession("access", "refresh"));
     var normalHandler = new ScenarioHandler(request => Task.FromResult(StandardResponse(request)));
     using (var http = new HttpClient(normalHandler) { BaseAddress = new Uri("http://localhost/") })
-    using (var api = new LicensingApiClient(http))
+    using (var api = new LicensingApiClient(http, TestEndpoints.LocalApi))
     {
         var coordinator = new LicenseCoordinator(api, new DeviceIdentityService(normalPath), normalStore);
         bool confirmed = await coordinator.SignOutAsync();
@@ -922,7 +983,7 @@ static async Task TestSignOutFlowsAsync(string path)
         ? Task.FromException<HttpResponseMessage>(new HttpRequestException("offline"))
         : Task.FromResult(StandardResponse(request)));
     using (var http = new HttpClient(offlineHandler) { BaseAddress = new Uri("http://localhost/") })
-    using (var api = new LicensingApiClient(http))
+    using (var api = new LicensingApiClient(http, TestEndpoints.LocalApi))
     {
         var coordinator = new LicenseCoordinator(api, new DeviceIdentityService(offlinePath), offlineStore);
         bool confirmed = await coordinator.SignOutAsync();
@@ -934,7 +995,7 @@ static async Task TestSignOutFlowsAsync(string path)
     allStore.Save(FreshSession("access", "refresh"));
     var allHandler = new ScenarioHandler(request => Task.FromResult(StandardResponse(request)));
     using var allHttp = new HttpClient(allHandler) { BaseAddress = new Uri("http://localhost/") };
-    using var allApi = new LicensingApiClient(allHttp);
+    using var allApi = new LicensingApiClient(allHttp, TestEndpoints.LocalApi);
     var allCoordinator = new LicenseCoordinator(allApi, new DeviceIdentityService(allPath), allStore);
     _ = await allCoordinator.TryResumeAsync();
     await allCoordinator.SignOutEverywhereAsync();
@@ -952,7 +1013,7 @@ static async Task TestDeactivationPreservesIdentityAndProfilesAsync(string path)
     File.WriteAllText(Path.Combine(profile, "marker.txt"), "preserve");
     var handler = new ScenarioHandler(request => Task.FromResult(StandardResponse(request)));
     using var http = new HttpClient(handler) { BaseAddress = new Uri("http://localhost/") };
-    using var api = new LicensingApiClient(http);
+    using var api = new LicensingApiClient(http, TestEndpoints.LocalApi);
     var coordinator = new LicenseCoordinator(api, identityService, store);
     _ = await coordinator.TryResumeAsync();
     await coordinator.DeactivateAsync();
@@ -975,7 +1036,7 @@ static async Task TestEntitlementsAfterRefreshAsync(string path)
             _ => StandardResponse(request)
         }));
         using var http = new HttpClient(handler) { BaseAddress = new Uri("http://localhost/") };
-        using var api = new LicensingApiClient(http);
+        using var api = new LicensingApiClient(http, TestEndpoints.LocalApi);
         var coordinator = new LicenseCoordinator(api, new DeviceIdentityService(casePath), store);
         LicensingSession session = (await coordinator.TryResumeAsync())!;
         Assert(session.License.MaxSessions == maxSessions,
@@ -1071,8 +1132,25 @@ static void TestMigration(string legacyRoot, string currentRoot)
     Assert(File.ReadAllText(currentMarker) == "legacy", "Legacy profile is copied.");
     File.WriteAllText(currentMarker, "current");
     File.WriteAllText(Path.Combine(legacyProfile, "marker.txt"), "changed legacy");
+    string currentSettings = Path.Combine(currentRoot, "settings.json");
+    File.WriteAllText(currentSettings, "{\"existing\":true}");
+    DeviceIdentity identity = new DeviceIdentityService(currentRoot).GetOrCreate();
+    var savedSession = new StoredAuthSession("upgrade@example.com", "synthetic-access", "synthetic-refresh",
+        DateTimeOffset.UtcNow.AddMinutes(15), DateTimeOffset.UtcNow.AddDays(30));
+    new AuthSessionService(currentRoot).Save(savedSession);
+    string deviceFile = Path.Combine(currentRoot, "Licensing", "device.json");
+    string sessionFile = Path.Combine(currentRoot, "Licensing", "session.dat");
+    byte[] deviceBefore = File.ReadAllBytes(deviceFile);
+    byte[] sessionBefore = File.ReadAllBytes(sessionFile);
+
     DataMigrationService.MigrateLegacyDataIfNeeded();
-    Assert(File.ReadAllText(currentMarker) == "current", "Existing DRIFTR data is never overwritten.");
+
+    Assert(File.ReadAllText(currentMarker) == "current" && File.ReadAllText(currentSettings) == "{\"existing\":true}",
+        "Existing DRIFTR profiles and settings are never overwritten by legacy migration.");
+    Assert(new DeviceIdentityService(currentRoot).GetOrCreate() == identity &&
+           new AuthSessionService(currentRoot).Load() == savedSession &&
+           File.ReadAllBytes(deviceFile).SequenceEqual(deviceBefore) && File.ReadAllBytes(sessionFile).SequenceEqual(sessionBefore),
+        "An existing installation keeps its device identity and current-user DPAPI session across migration.");
 }
 
 static void Assert(bool condition, string message)
@@ -1080,6 +1158,8 @@ static void Assert(bool condition, string message)
     if (!condition) throw new InvalidOperationException(message);
     Console.WriteLine($"PASS: {message}");
 }
+
+#endif
 
 sealed class UpdateHttpHandler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> responder) : HttpMessageHandler
 {
@@ -1092,6 +1172,21 @@ sealed class UpdateHttpHandler(Func<HttpRequestMessage, CancellationToken, Task<
     }
 }
 
+static class TestEndpoints
+{
+    // Licensing test clients always target loopback; LicensingApiClient would otherwise
+    // default to the production base address (requests are still answered in-process).
+    public static readonly Uri LocalApi = new("http://localhost/");
+
+    public static void RequireLoopback(HttpRequestMessage request)
+    {
+        if (request.RequestUri is not { IsLoopback: true })
+        {
+            throw new InvalidOperationException("Licensing tests must only address loopback hosts.");
+        }
+    }
+}
+
 sealed class RecordingHandler : HttpMessageHandler
 {
     public string? Body { get; private set; }
@@ -1099,6 +1194,7 @@ sealed class RecordingHandler : HttpMessageHandler
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
+        TestEndpoints.RequireLoopback(request);
         Body = request.Content is null ? null : await request.Content.ReadAsStringAsync(cancellationToken);
         Authorization = request.Headers.Authorization?.ToString();
         return new HttpResponseMessage(HttpStatusCode.OK)
@@ -1108,7 +1204,7 @@ sealed class RecordingHandler : HttpMessageHandler
     }
 }
 
-sealed record RequestSnapshot(string Method, string Path, string? Authorization, string? Body);
+sealed record RequestSnapshot(string Method, string Path, string? Authorization, string? Body, string Query = "");
 
 sealed class ScenarioHandler(Func<RequestSnapshot, Task<HttpResponseMessage>> responder) : HttpMessageHandler
 {
@@ -1136,6 +1232,7 @@ sealed class ScenarioHandler(Func<RequestSnapshot, Task<HttpResponseMessage>> re
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
+        TestEndpoints.RequireLoopback(request);
         string? body = request.Content is null
             ? null
             : await request.Content.ReadAsStringAsync(cancellationToken);
@@ -1143,7 +1240,8 @@ sealed class ScenarioHandler(Func<RequestSnapshot, Task<HttpResponseMessage>> re
             request.Method.Method,
             request.RequestUri?.AbsolutePath ?? string.Empty,
             request.Headers.Authorization?.ToString(),
-            body);
+            body,
+            request.RequestUri?.Query ?? string.Empty);
         lock (_lock)
         {
             _requests.Add(snapshot);

@@ -50,6 +50,11 @@ public sealed record LicenseValidationResponse(
     [property: JsonPropertyName("valid")] bool Valid,
     [property: JsonPropertyName("device_authorized")] bool DeviceAuthorized);
 
+#if DRIFTR_OWNER_PREVIEW
+internal sealed record OwnerPreviewLeaseResponse(
+    [property: JsonPropertyName("lease_seconds")] int LeaseSeconds);
+#endif
+
 public sealed record BillingCheckoutResponse(
     [property: JsonPropertyName("provider")] string Provider,
     [property: JsonPropertyName("checkout_session_id")] string CheckoutSessionId,
@@ -58,6 +63,42 @@ public sealed record BillingCheckoutResponse(
     [property: JsonPropertyName("currency")] string Currency,
     [property: JsonPropertyName("amount_minor")] long AmountMinor,
     [property: JsonPropertyName("billing_interval")] string BillingInterval);
+
+// PIX prepaid contracts - mirror app/schemas/billing.py (RyVexLicensing @ 791c9da).
+// Prices, durations and availability are always taken from the backend.
+public sealed record PrepaidCheckoutRequest(
+    [property: JsonPropertyName("offer")] string Offer);
+
+public sealed record PrepaidOfferResponse(
+    [property: JsonPropertyName("offer")] string Offer,
+    [property: JsonPropertyName("plan")] string Plan,
+    [property: JsonPropertyName("currency")] string Currency,
+    [property: JsonPropertyName("amount_minor")] long AmountMinor,
+    [property: JsonPropertyName("duration_days")] int DurationDays);
+
+public sealed record PrepaidCatalogResponse(
+    [property: JsonPropertyName("checkout_available")] bool CheckoutAvailable,
+    [property: JsonPropertyName("offers")] IReadOnlyList<PrepaidOfferResponse>? Offers);
+
+public sealed record PrepaidCheckoutResponse(
+    [property: JsonPropertyName("provider")] string Provider,
+    [property: JsonPropertyName("checkout_session_id")] string CheckoutSessionId,
+    [property: JsonPropertyName("checkout_url")] string CheckoutUrl,
+    [property: JsonPropertyName("offer")] string Offer,
+    [property: JsonPropertyName("plan")] string Plan,
+    [property: JsonPropertyName("currency")] string Currency,
+    [property: JsonPropertyName("amount_minor")] long AmountMinor,
+    [property: JsonPropertyName("duration_days")] int DurationDays);
+
+public sealed record PrepaidCheckoutStateResponse(
+    [property: JsonPropertyName("status")] string Status,
+    [property: JsonPropertyName("offer")] string Offer,
+    [property: JsonPropertyName("plan")] string Plan,
+    [property: JsonPropertyName("currency")] string Currency,
+    [property: JsonPropertyName("amount_minor")] long AmountMinor,
+    [property: JsonPropertyName("duration_days")] int DurationDays,
+    [property: JsonPropertyName("resumable")] bool Resumable,
+    [property: JsonPropertyName("checkout_url")] string? CheckoutUrl);
 
 public sealed record DeviceResponse(
     [property: JsonPropertyName("device_id")] string DeviceId,

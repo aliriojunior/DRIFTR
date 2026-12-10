@@ -26,6 +26,8 @@ public sealed class LicenseCoordinator
         _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
+    internal bool UsesOfficialLicenseEndpoint => _apiClient.UsesOfficialLicenseEndpoint;
+
     public async Task<LicensingSession?> TryResumeAsync(CancellationToken cancellationToken = default)
     {
         StoredAuthSession? stored = _authSessionService.Load();
@@ -143,10 +145,51 @@ public sealed class LicenseCoordinator
             (token, ct) => _apiClient.CreateBillingCheckoutAsync(token, plan, ct),
             cancellationToken);
 
+    public Task<PrepaidCatalogResponse> GetPrepaidOffersAsync(CancellationToken cancellationToken = default) =>
+        ExecuteAuthenticatedAsync(
+            (token, ct) => _apiClient.GetPrepaidOffersAsync(token, ct),
+            cancellationToken);
+
+    public Task<PrepaidCheckoutStateResponse> GetPrepaidCheckoutStateAsync(
+        string? offer,
+        CancellationToken cancellationToken = default) =>
+        ExecuteAuthenticatedAsync(
+            (token, ct) => _apiClient.GetPrepaidCheckoutStateAsync(token, offer, ct),
+            cancellationToken);
+
+    public Task<PrepaidCheckoutResponse> CreatePrepaidCheckoutAsync(
+        string offer,
+        CancellationToken cancellationToken = default) =>
+        ExecuteAuthenticatedAsync(
+            (token, ct) => _apiClient.CreatePrepaidCheckoutAsync(token, offer, ct),
+            cancellationToken);
+
     public Task<LicensingSession> RefreshEntitlementAsync(CancellationToken cancellationToken = default)
     {
         StoredAuthSession current = GetCurrent() ?? throw SessionExpired();
         return EstablishAsync(current.Email, cancellationToken);
+    }
+
+#if DRIFTR_OWNER_PREVIEW
+    internal async Task<int> GetOwnerPreviewMemoryLeaseAsync(CancellationToken cancellationToken)
+    {
+        if (!UsesOfficialLicenseEndpoint) return 0;
+        DeviceIdentity identity = _deviceIdentityService.GetOrCreate();
+        OwnerPreviewLeaseResponse lease = await ExecuteAuthenticatedAsync(
+            (token, ct) => _apiClient.GetOwnerPreviewMemoryLeaseAsync(token, identity.DeviceId, ct),
+            cancellationToken);
+        return lease.LeaseSeconds;
+    }
+#endif
+
+    internal async Task<LicensingSession> RevalidateEntitlementAsync(CancellationToken cancellationToken)
+    {
+        StoredAuthSession current = GetCurrent() ?? throw SessionExpired();
+        DeviceIdentity identity = _deviceIdentityService.GetOrCreate();
+        LicenseValidationResponse license = await ExecuteAuthenticatedAsync(
+            (token, ct) => _apiClient.ValidateLicenseAsync(token, identity.DeviceId, ct),
+            cancellationToken);
+        return new LicensingSession(current.Email, license);
     }
 
     private async Task<LicensingSession> EstablishAsync(

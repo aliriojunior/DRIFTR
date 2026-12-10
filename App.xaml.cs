@@ -9,15 +9,31 @@ public partial class App : Application
     private LicensingApiClient? _apiClient;
     private LicenseCoordinator? _licenseCoordinator;
     private bool _switchingWindows;
+#if DRIFTR_OWNER_PREVIEW
+    private System.IO.FileStream? _previewLock;
+#endif
+
+    static App() => Presentation.NativeChrome.Register();
 
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+#if DRIFTR_OWNER_PREVIEW
+        try { _previewLock = OwnerPreviewDataLock.Acquire(Config.AppConfig.AppDataDirectory); }
+        catch (Exception exception) when (exception is System.IO.IOException or UnauthorizedAccessException)
+        {
+            MessageBox.Show("The owner preview could not access its isolated data folder. Close any other preview and check that the folder is local.",
+                "DRIFTR Owner Preview", MessageBoxButton.OK, MessageBoxImage.Warning);
+            Shutdown(1);
+            return;
+        }
+#else
         if (string.Equals(Environment.GetEnvironmentVariable("DRIFTR_RUNTIME_PROBE"), "1", StringComparison.Ordinal) &&
             string.Equals(System.Reflection.Assembly.GetEntryAssembly()?.GetName().Name,
                 "DRIFTR.MemoryRuntimeProbe", StringComparison.Ordinal))
             return;
         DataMigrationService.MigrateLegacyDataIfNeeded();
+#endif
         _apiClient = new LicensingApiClient();
         _licenseCoordinator = new LicenseCoordinator(_apiClient, new DeviceIdentityService(), new AuthSessionService());
 
@@ -59,7 +75,7 @@ public partial class App : Application
     private async void MainWindow_SignOutRequested(object? sender, EventArgs e)
     {
         if (sender is not MainWindow window || _licenseCoordinator is null) return;
-        window.IsEnabled = false;
+        BeginAuthenticationChange(window);
         bool confirmed = await _licenseCoordinator.SignOutAsync();
         await CloseForAuthenticationAsync(window);
         ShowAuthentication(confirmed
@@ -70,7 +86,7 @@ public partial class App : Application
     private async void MainWindow_SignOutEverywhereRequested(object? sender, EventArgs e)
     {
         if (sender is not MainWindow window || _licenseCoordinator is null) return;
-        window.IsEnabled = false;
+        BeginAuthenticationChange(window);
         try
         {
             await _licenseCoordinator.SignOutEverywhereAsync();
@@ -98,7 +114,7 @@ public partial class App : Application
     private async void MainWindow_DeactivateRequested(object? sender, EventArgs e)
     {
         if (sender is not MainWindow window || _licenseCoordinator is null) return;
-        window.IsEnabled = false;
+        BeginAuthenticationChange(window);
         try
         {
             await _licenseCoordinator.DeactivateAsync();
@@ -123,6 +139,14 @@ public partial class App : Application
         }
     }
 
+    private static void BeginAuthenticationChange(MainWindow window)
+    {
+        window.IsEnabled = false;
+#if DRIFTR_OWNER_PREVIEW
+        window.WithdrawOwnerPreviewMemoryConsent();
+#endif
+    }
+
     private async Task CloseForAuthenticationAsync(MainWindow window)
     {
         _switchingWindows = true;
@@ -136,6 +160,9 @@ public partial class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         _apiClient?.Dispose();
+#if DRIFTR_OWNER_PREVIEW
+        _previewLock?.Dispose();
+#endif
         base.OnExit(e);
     }
 }

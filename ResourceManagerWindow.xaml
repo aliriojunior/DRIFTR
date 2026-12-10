@@ -1,0 +1,906 @@
+<Window x:Class="PokeQuad.ResourceManagerWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:p="clr-namespace:PokeQuad.Presentation"
+        xmlns:controls="clr-namespace:PokeQuad.Controls"
+        Title="{p:T rm.title}" Width="1000" Height="700" MinWidth="680" MinHeight="480"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" ResizeMode="CanResizeWithGrip"
+        Background="{StaticResource Brush.Canvas}" Foreground="{StaticResource Brush.Text}" Icon="{StaticResource DriftrWindowIcon}"
+        FontFamily="{StaticResource Font.UI}" AutomationProperties.AutomationId="ResourceManagerWindow"
+        AutomationProperties.Name="{p:T rm.window.accessible}">
+    <Window.Resources>
+        <controls:ResourceStateBrushConverter x:Key="ResourceStateBrush"/>
+        <controls:QualityBrushConverter x:Key="QualityBrush"/>
+        <controls:PressureBrushConverter x:Key="PressureBrush"/>
+        <controls:PressureGlyphConverter x:Key="PressureGlyph"/>
+        <controls:RunningOpacityConverter x:Key="RunningOpacity"/>
+        <controls:IncidentBrushConverter x:Key="IncidentBrush"/>
+        <controls:GameColorConverter x:Key="GameColor"/>
+        <controls:NonEmptyToVisibilityConverter x:Key="NonEmpty"/>
+        <BooleanToVisibilityConverter x:Key="BoolToVisibility"/>
+
+        <Style x:Key="Card" TargetType="Border">
+            <Setter Property="Padding" Value="14,12"/>
+            <Setter Property="CornerRadius" Value="{StaticResource Radius.Card}"/>
+            <Setter Property="Background" Value="{StaticResource Brush.Raised}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource Brush.Stroke}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+        </Style>
+        <Style x:Key="Figure" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="{StaticResource Font.Display}"/>
+            <Setter Property="FontSize" Value="20"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="{StaticResource Brush.Text}"/>
+            <Setter Property="Margin" Value="0,3,0,1"/>
+            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+        </Style>
+        <Style x:Key="Section" TargetType="TextBlock" BasedOn="{StaticResource Text.Overline}">
+            <Setter Property="Margin" Value="0,18,0,8"/>
+        </Style>
+        <Style x:Key="Cell" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="{StaticResource Type.Small}"/>
+            <Setter Property="Foreground" Value="{StaticResource Brush.Text}"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="HorizontalAlignment" Value="Right"/>
+            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+        </Style>
+        <Style x:Key="Header" TargetType="Button" BasedOn="{StaticResource Button.Ghost}">
+            <Setter Property="Padding" Value="4,2"/>
+            <Setter Property="FontSize" Value="{StaticResource Type.Caption}"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="{StaticResource Brush.TextTertiary}"/>
+            <Setter Property="HorizontalAlignment" Value="Right"/>
+            <Setter Property="MinHeight" Value="22"/>
+        </Style>
+        <Style x:Key="NavItem" TargetType="ListBoxItem">
+            <Setter Property="FocusVisualStyle" Value="{StaticResource Focus.Visual}"/>
+            <Setter Property="Foreground" Value="{StaticResource Brush.TextSecondary}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="Bg" Margin="0,1" Padding="12,8" CornerRadius="{StaticResource Radius.Control}" Background="Transparent">
+                            <Grid>
+                                <Border x:Name="Mark" Width="3" Height="14" Margin="-10,0,0,0" HorizontalAlignment="Left" CornerRadius="1.5"
+                                        Background="{StaticResource Brush.Brand}" Visibility="Collapsed"/>
+                                <ContentPresenter/>
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bg" Property="Background" Value="{StaticResource Brush.Hover}"/>
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Bg" Property="Background" Value="{StaticResource Brush.Selected}"/>
+                                <Setter TargetName="Mark" Property="Visibility" Value="Visible"/>
+                                <Setter Property="Foreground" Value="{StaticResource Brush.Text}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="AccountItem" TargetType="ListBoxItem">
+            <Setter Property="FocusVisualStyle" Value="{StaticResource Focus.Visual}"/>
+            <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}"/>
+            <Setter Property="AutomationProperties.AutomationId" Value="{Binding ProfileId}"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="Bg" Padding="10,7" CornerRadius="{StaticResource Radius.Control}" Background="Transparent">
+                            <ContentPresenter/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bg" Property="Background" Value="{StaticResource Brush.Hover}"/>
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Bg" Property="Background" Value="{StaticResource Brush.Selected}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="PolicyChoice" TargetType="RadioButton">
+            <Setter Property="Margin" Value="0,0,8,6"/>
+            <Setter Property="Foreground" Value="{StaticResource Brush.Text}"/>
+            <Setter Property="FocusVisualStyle" Value="{StaticResource Focus.Visual}"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Chrome" Background="{StaticResource Brush.Raised}" BorderBrush="{StaticResource Brush.Stroke}"
+                                BorderThickness="1" CornerRadius="{StaticResource Radius.Control}" Padding="10,8">
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Chrome" Property="Background" Value="{StaticResource Brush.Hover}"/>
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Chrome" Property="BorderBrush" Value="{StaticResource Brush.Brand}"/>
+                                <Setter TargetName="Chrome" Property="Background" Value="{StaticResource Brush.BrandSubtle}"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Chrome" Property="Opacity" Value="0.65"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="QualityText" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="{StaticResource Type.Caption}"/>
+            <Setter Property="Foreground" Value="{StaticResource Brush.TextSecondary}"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+        </Style>
+
+        <!-- The search box shared by the game and account views (both bind the model's SearchText). -->
+        <DataTemplate x:Key="SearchBar" DataType="{x:Type p:ResourceManagerModel}">
+            <Grid MaxWidth="380" HorizontalAlignment="Left" Width="380">
+                <TextBox x:Name="Search" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" Padding="30,5,30,5"
+                         AutomationProperties.Name="{p:T rm.search}" AutomationProperties.AutomationId="ResourceManagerSearch"/>
+                <TextBlock Style="{StaticResource Text.Icon}" FontSize="12" Text="&#xE721;" HorizontalAlignment="Left" Margin="11,0,0,0"
+                           Foreground="{StaticResource Brush.TextTertiary}" IsHitTestVisible="False"/>
+                <TextBlock Text="{p:T rm.search}" Margin="31,0,30,0" VerticalAlignment="Center" FontSize="{StaticResource Type.Body}"
+                           Foreground="{StaticResource Brush.TextTertiary}" IsHitTestVisible="False" TextTrimming="CharacterEllipsis">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="Visibility" Value="Collapsed"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Text, ElementName=Search}" Value="">
+                                    <Setter Property="Visibility" Value="Visible"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+                <Button Style="{StaticResource Button.IconSmall}" Content="&#xE711;" HorizontalAlignment="Right" Margin="0,0,2,0"
+                        Click="ClearSearch_Click" ToolTip="{p:T rm.search.clear}" AutomationProperties.Name="{p:T rm.search.clear}"
+                        Visibility="{Binding SearchText, Converter={StaticResource NonEmpty}}"/>
+            </Grid>
+        </DataTemplate>
+
+        <!-- Column headers: sort buttons (Enter or Space; again to reverse). Shared by both list views. -->
+        <DataTemplate x:Key="ColumnHeaders" DataType="{x:Type p:ResourceManagerModel}">
+            <Grid Margin="10,10,10,4">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" MinWidth="96"/><ColumnDefinition Width="78"/><ColumnDefinition Width="78"/><ColumnDefinition Width="60"/><ColumnDefinition Width="104"/>
+                </Grid.ColumnDefinitions>
+                <Button Content="{Binding NameHeader}" Style="{StaticResource Header}" HorizontalAlignment="Left" Tag="Name" Click="Sort_Click"
+                        AutomationProperties.AutomationId="SortName" ToolTip="{Binding SortText}"/>
+                <Button Grid.Column="1" Content="{Binding RamHeader}" Style="{StaticResource Header}" Tag="Ram" Click="Sort_Click"
+                        AutomationProperties.AutomationId="SortRam" ToolTip="{Binding SortText}"/>
+                <Button Grid.Column="2" Content="{Binding CommitHeader}" Style="{StaticResource Header}" Tag="Commit" Click="Sort_Click"
+                        AutomationProperties.AutomationId="SortCommit" ToolTip="{Binding SortText}"/>
+                <Button Grid.Column="3" Content="{Binding CpuHeader}" Style="{StaticResource Header}" Tag="Cpu" Click="Sort_Click"
+                        AutomationProperties.AutomationId="SortCpu" ToolTip="{Binding SortText}"/>
+                <TextBlock Grid.Column="4" Text="{p:T rm.col.quality}" Style="{StaticResource Text.Overline}" HorizontalAlignment="Right"
+                           VerticalAlignment="Center" Margin="0,0,4,0"/>
+            </Grid>
+        </DataTemplate>
+
+        <!-- One account row: name over game, lifecycle and processes, then figures. The same template in both list views. -->
+        <DataTemplate x:Key="AccountRow" DataType="{x:Type p:ResourceAccountItem}">
+            <Grid Opacity="{Binding IsRunning, Converter={StaticResource RunningOpacity}}" ToolTip="{Binding QualityDetail}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" MinWidth="96"/>
+                    <ColumnDefinition Width="78"/>
+                    <ColumnDefinition Width="78"/>
+                    <ColumnDefinition Width="60"/>
+                    <ColumnDefinition Width="104"/>
+                </Grid.ColumnDefinitions>
+                <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                    <Ellipse Width="7" Height="7" Margin="0,0,9,0" VerticalAlignment="Center" Fill="{Binding GameColorIndex, Converter={StaticResource GameColor}}"/>
+                    <StackPanel Grid.Column="1">
+                        <TextBlock Text="{Binding Name}" Style="{StaticResource Text.Body}" ToolTip="{Binding Name}"/>
+                        <TextBlock Style="{StaticResource Text.Caption}" Margin="0,1,0,0">
+                            <Run Text="{Binding GameName, Mode=OneWay}"/><Run Text="  ·  "/><Run Text="{Binding LifecycleText, Mode=OneWay}" Foreground="{StaticResource Brush.TextSecondary}"/><Run Text="  ·  "/><Run Text="{Binding ProcessesText, Mode=OneWay}"/>
+                        </TextBlock>
+                    </StackPanel>
+                </Grid>
+                <TextBlock Grid.Column="1" Text="{Binding RamText}" Style="{StaticResource Cell}"/>
+                <TextBlock Grid.Column="2" Text="{Binding CommitText}" Style="{StaticResource Cell}"/>
+                <TextBlock Grid.Column="3" Text="{Binding CpuText}" Style="{StaticResource Cell}"/>
+                <StackPanel Grid.Column="4" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                    <TextBlock Style="{StaticResource Text.Icon}" FontSize="11" Text="&#xE7BA;" Margin="0,0,6,0" Foreground="{StaticResource Brush.Error}"
+                               ToolTip="{Binding IncidentText}" Visibility="{Binding HasIncident, Converter={StaticResource BoolToVisibility}}"
+                               AutomationProperties.Name="{Binding IncidentText}"/>
+                    <Ellipse Width="6" Height="6" Margin="0,0,5,0" VerticalAlignment="Center" Fill="{Binding Quality, Converter={StaticResource QualityBrush}}"/>
+                    <TextBlock Text="{Binding QualityText}" Style="{StaticResource QualityText}"/>
+                </StackPanel>
+            </Grid>
+        </DataTemplate>
+
+        <!-- One breakdown or census line in Diagnostics. -->
+        <DataTemplate x:Key="BreakdownRow" DataType="{x:Type p:ResourceBreakdownItem}">
+            <Grid Margin="0,4" ToolTip="{Binding Detail}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" MinWidth="120"/>
+                    <ColumnDefinition Width="110"/>
+                    <ColumnDefinition Width="78"/>
+                    <ColumnDefinition Width="78"/>
+                    <ColumnDefinition Width="60"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel>
+                    <TextBlock Text="{Binding Label}" Style="{StaticResource Text.Body}" FontSize="{StaticResource Type.Small}" ToolTip="{Binding Label}"/>
+                    <TextBlock Text="{Binding QualityText}" Style="{StaticResource Text.Caption}" Visibility="{Binding QualityText, Converter={StaticResource NonEmpty}}"/>
+                </StackPanel>
+                <TextBlock Grid.Column="1" Text="{Binding ProcessesText}" Style="{StaticResource Cell}" Foreground="{StaticResource Brush.TextSecondary}"/>
+                <TextBlock Grid.Column="2" Text="{Binding RamText}" Style="{StaticResource Cell}"/>
+                <TextBlock Grid.Column="3" Text="{Binding CommitText}" Style="{StaticResource Cell}"/>
+                <TextBlock Grid.Column="4" Text="{Binding CpuText}" Style="{StaticResource Cell}"/>
+            </Grid>
+        </DataTemplate>
+    </Window.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- ============================================================ header -->
+        <Grid Margin="24,16,24,12">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <StackPanel>
+                <TextBlock Text="{p:T rm.title}" Style="{StaticResource Text.Title}"/>
+                <TextBlock Text="{p:T rm.subtitle}" Style="{StaticResource Text.Caption}" Margin="0,3,0,0" TextWrapping="Wrap"/>
+            </StackPanel>
+            <StackPanel Grid.Column="1" VerticalAlignment="Top" Margin="16,2,0,0" HorizontalAlignment="Right">
+                <Border Style="{StaticResource Pill}" HorizontalAlignment="Right" BorderBrush="{StaticResource Brush.StrokeStrong}" Background="{StaticResource Brush.Raised}">
+                    <StackPanel Orientation="Horizontal">
+                        <Ellipse Width="7" Height="7" Margin="0,0,6,0" VerticalAlignment="Center" Fill="{Binding State, Converter={StaticResource ResourceStateBrush}}"/>
+                        <TextBlock Text="{Binding StatusText}" FontSize="{StaticResource Type.Caption}" FontWeight="SemiBold" Foreground="{StaticResource Brush.Text}"
+                                   AutomationProperties.AutomationId="ResourceManagerStatus"/>
+                    </StackPanel>
+                </Border>
+                <TextBlock Text="{Binding FreshnessText}" Style="{StaticResource Text.Caption}" Margin="0,5,0,0" HorizontalAlignment="Right" MaxWidth="280"
+                           TextWrapping="Wrap" TextAlignment="Right" AutomationProperties.AutomationId="ResourceManagerFreshness"/>
+            </StackPanel>
+        </Grid>
+
+        <!-- ============================================================ body: navigation and sections -->
+        <Grid Grid.Row="1" Margin="16,0,0,0">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="164"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+            <ListBox x:Name="SectionList" Background="Transparent" BorderThickness="0" Padding="0" Margin="0,0,10,0"
+                     ItemContainerStyle="{StaticResource NavItem}" SelectionChanged="SectionList_SelectionChanged"
+                     AutomationProperties.Name="{p:T rm.nav.label}" AutomationProperties.AutomationId="ResourceManagerSections"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                <ListBoxItem Tag="Overview" IsSelected="True" AutomationProperties.AutomationId="SectionOverview" AutomationProperties.Name="{p:T rm.nav.overview}">
+                    <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Text.Icon}" FontSize="12" Text="&#xE9D9;" Margin="0,0,10,0"/><TextBlock Text="{p:T rm.nav.overview}" FontSize="{StaticResource Type.Body}"/></StackPanel>
+                </ListBoxItem>
+                <ListBoxItem Tag="Games" AutomationProperties.AutomationId="SectionGames" AutomationProperties.Name="{p:T rm.nav.games}">
+                    <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Text.Icon}" FontSize="12" Text="&#xE7FC;" Margin="0,0,10,0"/><TextBlock Text="{p:T rm.nav.games}" FontSize="{StaticResource Type.Body}"/></StackPanel>
+                </ListBoxItem>
+                <ListBoxItem Tag="Accounts" AutomationProperties.AutomationId="SectionAccounts" AutomationProperties.Name="{p:T rm.nav.accounts}">
+                    <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Text.Icon}" FontSize="12" Text="&#xE716;" Margin="0,0,10,0"/><TextBlock Text="{p:T rm.nav.accounts}" FontSize="{StaticResource Type.Body}"/></StackPanel>
+                </ListBoxItem>
+                <ListBoxItem Tag="Diagnostics" AutomationProperties.AutomationId="SectionDiagnostics" AutomationProperties.Name="{p:T rm.nav.diagnostics}">
+                    <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Text.Icon}" FontSize="12" Text="&#xE9F9;" Margin="0,0,10,0"/><TextBlock Text="{p:T rm.nav.diagnostics}" FontSize="{StaticResource Type.Body}"/></StackPanel>
+                </ListBoxItem>
+                <ListBoxItem x:Name="OptimizationSectionItem" Tag="Modes" AutomationProperties.AutomationId="SectionModes" AutomationProperties.Name="{p:T rm.nav.modes}">
+                    <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Text.Icon}" FontSize="12" Text="&#xE713;" Margin="0,0,10,0"/><TextBlock Text="{p:T rm.nav.modes}" FontSize="{StaticResource Type.Body}"/></StackPanel>
+                </ListBoxItem>
+            </ListBox>
+
+            <Grid Grid.Column="1">
+                <!-- ======================================================== overview -->
+                <ScrollViewer x:Name="OverviewSection" VerticalScrollBarVisibility="Auto" Focusable="False" Padding="0,0,22,16">
+                    <StackPanel>
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                            <TextBlock Text="{p:T rm.section.app}" Style="{StaticResource Text.Overline}" Margin="0,0,16,0"/>
+                            <TextBlock Grid.Column="1" Text="{Binding CoverageText}" Style="{StaticResource Text.Caption}" HorizontalAlignment="Right"
+                                       ToolTip="{Binding CoverageText}" AutomationProperties.AutomationId="ResourceManagerCoverage"/>
+                        </Grid>
+                        <UniformGrid Columns="3" Margin="-5,0">
+                            <Border Style="{StaticResource Card}" Margin="5,0" ToolTip="{p:T rm.explain.ram}">
+                                <StackPanel>
+                                    <TextBlock Style="{StaticResource Text.Caption}"><Run Text="{p:T rm.ram}" Foreground="{StaticResource Brush.TextSecondary}"/><Run Text=" · "/><Run Text="{p:T rm.ram.sub}"/></TextBlock>
+                                    <TextBlock Text="{Binding RamText}" Style="{StaticResource Figure}" AutomationProperties.AutomationId="ResourceManagerRam"
+                                               AutomationProperties.Name="{p:T rm.ram}" AutomationProperties.HelpText="{Binding RamDetail}"/>
+                                    <StackPanel Orientation="Horizontal">
+                                        <Ellipse Width="6" Height="6" Margin="0,0,5,0" VerticalAlignment="Center" Fill="{Binding RamQuality, Converter={StaticResource QualityBrush}}"/>
+                                        <TextBlock Text="{Binding RamDetail}" Style="{StaticResource Text.Caption}" AutomationProperties.AutomationId="ResourceManagerRamQuality"/>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource Card}" Margin="5,0" ToolTip="{p:T rm.explain.commit}">
+                                <StackPanel>
+                                    <TextBlock Style="{StaticResource Text.Caption}"><Run Text="{p:T rm.commit}" Foreground="{StaticResource Brush.TextSecondary}"/><Run Text=" · "/><Run Text="{p:T rm.commit.sub}"/></TextBlock>
+                                    <TextBlock Text="{Binding CommitText}" Style="{StaticResource Figure}" AutomationProperties.AutomationId="ResourceManagerCommit"
+                                               AutomationProperties.Name="{p:T rm.commit}" AutomationProperties.HelpText="{Binding CommitDetail}"/>
+                                    <StackPanel Orientation="Horizontal">
+                                        <Ellipse Width="6" Height="6" Margin="0,0,5,0" VerticalAlignment="Center" Fill="{Binding CommitQuality, Converter={StaticResource QualityBrush}}"/>
+                                        <TextBlock Text="{Binding CommitDetail}" Style="{StaticResource Text.Caption}"/>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource Card}" Margin="5,0" ToolTip="{p:T rm.explain.cpu}">
+                                <StackPanel>
+                                    <TextBlock Style="{StaticResource Text.Caption}"><Run Text="{p:T rm.cpu}" Foreground="{StaticResource Brush.TextSecondary}"/><Run Text=" · "/><Run Text="{p:T rm.cpu.sub}"/></TextBlock>
+                                    <TextBlock Text="{Binding CpuText}" Style="{StaticResource Figure}" AutomationProperties.AutomationId="ResourceManagerCpu"
+                                               AutomationProperties.Name="{p:T rm.cpu}" AutomationProperties.HelpText="{Binding CpuDetail}"/>
+                                    <StackPanel Orientation="Horizontal">
+                                        <Ellipse Width="6" Height="6" Margin="0,0,5,0" VerticalAlignment="Center" Fill="{Binding CpuQuality, Converter={StaticResource QualityBrush}}"/>
+                                        <TextBlock Text="{Binding CpuDetail}" Style="{StaticResource Text.Caption}" AutomationProperties.AutomationId="ResourceManagerCpuQuality"/>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                        </UniformGrid>
+                        <TextBlock Margin="0,8,0,0" Style="{StaticResource Text.Caption}" TextWrapping="Wrap">
+                            <Run Text="{Binding ScopeText, Mode=OneWay}"/><Run Text=". "/><Run Text="{p:T rm.census.excluded}"/>
+                        </TextBlock>
+                        <StackPanel Orientation="Horizontal" Margin="0,6,0,0" Visibility="{Binding IncidentSummary, Converter={StaticResource NonEmpty}}">
+                            <TextBlock Style="{StaticResource Text.Icon}" FontSize="11" Text="&#xE7BA;" Margin="0,0,6,0" Foreground="{StaticResource Brush.Error}"/>
+                            <TextBlock Text="{Binding IncidentSummary}" FontSize="{StaticResource Type.Small}" Foreground="{StaticResource Brush.Error}"
+                                       AutomationProperties.AutomationId="ResourceManagerIncidentSummary"/>
+                        </StackPanel>
+
+                        <TextBlock Text="{p:T rm.section.sessions}" Style="{StaticResource Section}"/>
+                        <UniformGrid Columns="4" Margin="-5,0">
+                            <Border Style="{StaticResource Card}" Margin="5,0">
+                                <StackPanel>
+                                    <TextBlock Text="{p:T rm.running}" Style="{StaticResource Text.Caption}"/>
+                                    <TextBlock Text="{Binding Running}" Style="{StaticResource Figure}" AutomationProperties.AutomationId="ResourceManagerBrowsers"
+                                               AutomationProperties.Name="{p:T rm.running}"/>
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource Card}" Margin="5,0">
+                                <StackPanel>
+                                    <TextBlock Text="{p:T rm.visible}" Style="{StaticResource Text.Caption}"/>
+                                    <TextBlock Text="{Binding Visible}" Style="{StaticResource Figure}" AutomationProperties.AutomationId="ResourceManagerVisible"
+                                               AutomationProperties.Name="{p:T rm.visible}"/>
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource Card}" Margin="5,0">
+                                <StackPanel>
+                                    <TextBlock Text="{p:T rm.background}" Style="{StaticResource Text.Caption}"/>
+                                    <TextBlock Text="{Binding Background}" Style="{StaticResource Figure}" AutomationProperties.AutomationId="ResourceManagerBackground"
+                                               AutomationProperties.Name="{p:T rm.background}"/>
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource Card}" Margin="5,0" ToolTip="{p:T rm.capacity.detail}">
+                                <StackPanel>
+                                    <TextBlock Text="{p:T rm.capacity}" Style="{StaticResource Text.Caption}"/>
+                                    <TextBlock Text="{Binding CapacityText}" Style="{StaticResource Figure}" AutomationProperties.AutomationId="ResourceManagerCapacity"
+                                               AutomationProperties.Name="{p:T rm.capacity}"/>
+                                </StackPanel>
+                            </Border>
+                        </UniformGrid>
+
+                        <TextBlock Text="{p:T rm.section.trends}" Style="{StaticResource Section}"/>
+                        <UniformGrid Columns="2" Margin="-5,0">
+                            <Border Style="{StaticResource Card}" Margin="5,0">
+                                <StackPanel>
+                                    <Grid>
+                                        <TextBlock Text="{p:T rm.ram}" Style="{StaticResource Text.Caption}"/>
+                                        <TextBlock Style="{StaticResource Text.Caption}" HorizontalAlignment="Right"><Run Text="{Binding RamTrendScaleText, Mode=OneWay}"/></TextBlock>
+                                    </Grid>
+                                    <controls:TrendChart Height="72" Margin="0,6,0,0" Points="{Binding RamTrend}" Maximum="{Binding RamTrendMaximum}"
+                                                         IsStale="{Binding IsStale}" Stroke="{StaticResource Brush.Positive}"
+                                                         AutomationProperties.Name="{Binding RamTrendText}" AutomationProperties.AutomationId="ResourceManagerRamTrend"
+                                                         ToolTip="{Binding RamTrendText}"/>
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource Card}" Margin="5,0">
+                                <StackPanel>
+                                    <Grid>
+                                        <TextBlock Text="{p:T rm.cpu}" Style="{StaticResource Text.Caption}"/>
+                                        <TextBlock Style="{StaticResource Text.Caption}" HorizontalAlignment="Right"><Run Text="{Binding CpuTrendMaximum, Mode=OneWay, StringFormat={}{0:0.#} %}"/></TextBlock>
+                                    </Grid>
+                                    <controls:TrendChart Height="72" Margin="0,6,0,0" Points="{Binding CpuTrend}" Maximum="{Binding CpuTrendMaximum}"
+                                                         IsStale="{Binding IsStale}" Stroke="{StaticResource Brush.Info}"
+                                                         AutomationProperties.Name="{Binding CpuTrendText}" AutomationProperties.AutomationId="ResourceManagerCpuTrend"
+                                                         ToolTip="{Binding CpuTrendText}"/>
+                                </StackPanel>
+                            </Border>
+                        </UniformGrid>
+                        <TextBlock Text="{p:T rm.trend.legend}" Style="{StaticResource Text.Caption}" Margin="0,6,0,0" TextWrapping="Wrap"/>
+
+                        <TextBlock Text="{p:T rm.section.system}" Style="{StaticResource Section}"/>
+                        <Border Style="{StaticResource Card}">
+                            <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="24"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                <StackPanel ToolTip="{p:T rm.explain.systemRam}">
+                                    <Grid Margin="0,0,0,6">
+                                        <TextBlock Text="{p:T rm.system.used}" Style="{StaticResource Text.Caption}" Foreground="{StaticResource Brush.TextSecondary}" Margin="0,0,70,0"/>
+                                        <TextBlock Text="{Binding UsedRamText}" Style="{StaticResource Cell}" AutomationProperties.AutomationId="SystemUsedRam"/>
+                                    </Grid>
+                                    <ProgressBar Style="{StaticResource Bar}" Value="{Binding UsedRamFraction, Mode=OneWay}" Foreground="{StaticResource Brush.TextSecondary}"
+                                                 Visibility="{Binding HasUsedRamBar, Converter={StaticResource BoolToVisibility}}" Margin="0,0,0,8"/>
+                                    <Grid Margin="0,0,0,4">
+                                        <TextBlock Text="{p:T rm.system.available}" Style="{StaticResource Text.Caption}" Margin="0,0,70,0"/>
+                                        <TextBlock Text="{Binding AvailableRamText}" Style="{StaticResource Cell}" AutomationProperties.AutomationId="SystemAvailableRam"/>
+                                    </Grid>
+                                    <Grid>
+                                        <TextBlock Text="{p:T rm.system.total}" Style="{StaticResource Text.Caption}" Margin="0,0,70,0"/>
+                                        <TextBlock Text="{Binding TotalRamText}" Style="{StaticResource Cell}" AutomationProperties.AutomationId="SystemTotalRam"/>
+                                    </Grid>
+                                </StackPanel>
+                                <StackPanel Grid.Column="2" ToolTip="{p:T rm.explain.systemCommit}">
+                                    <Grid Margin="0,0,0,6">
+                                        <TextBlock Text="{p:T rm.system.commit}" Style="{StaticResource Text.Caption}" Foreground="{StaticResource Brush.TextSecondary}" Margin="0,0,70,0"/>
+                                        <TextBlock Text="{Binding SystemCommitText}" Style="{StaticResource Cell}" AutomationProperties.AutomationId="SystemCommit"/>
+                                    </Grid>
+                                    <ProgressBar Style="{StaticResource Bar}" Value="{Binding SystemCommitFraction, Mode=OneWay}" Foreground="{StaticResource Brush.Info}"
+                                                 Visibility="{Binding HasSystemCommitBar, Converter={StaticResource BoolToVisibility}}" Margin="0,0,0,8"/>
+                                    <Grid Margin="0,0,0,4">
+                                        <TextBlock Text="{p:T rm.system.limit}" Style="{StaticResource Text.Caption}" Margin="0,0,70,0"/>
+                                        <TextBlock Text="{Binding CommitLimitText}" Style="{StaticResource Cell}" AutomationProperties.AutomationId="SystemCommitLimit"/>
+                                    </Grid>
+                                    <Grid ToolTip="{Binding PressureDetail}">
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                        <TextBlock Text="{p:T rm.system.pressure}" Style="{StaticResource Text.Caption}"/>
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
+                                            <TextBlock Style="{StaticResource Text.Icon}" FontSize="11" Margin="0,0,5,0" Text="{Binding Pressure, Converter={StaticResource PressureGlyph}}"
+                                                       Foreground="{Binding Pressure, Converter={StaticResource PressureBrush}}"/>
+                                            <TextBlock Text="{Binding PressureText}" FontSize="{StaticResource Type.Small}" FontWeight="SemiBold"
+                                                       Foreground="{Binding Pressure, Converter={StaticResource PressureBrush}}"
+                                                       AutomationProperties.AutomationId="SystemPressure" AutomationProperties.Name="{p:T rm.system.pressure}"
+                                                       AutomationProperties.HelpText="{Binding PressureDetail}"/>
+                                        </StackPanel>
+                                    </Grid>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+                        <TextBlock Text="{Binding PressureDetail}" Style="{StaticResource Text.Caption}" Margin="0,6,0,0" TextWrapping="Wrap"/>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!-- ======================================================== by game -->
+                <Grid x:Name="GamesSection" Visibility="Collapsed" Margin="0,0,22,12">
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                    <ContentControl Content="{Binding}" ContentTemplate="{StaticResource SearchBar}" Focusable="False" IsTabStop="False"/>
+                    <ContentControl Grid.Row="1" Content="{Binding}" ContentTemplate="{StaticResource ColumnHeaders}" Focusable="False" IsTabStop="False"/>
+                    <ScrollViewer x:Name="GamesScroll" Grid.Row="2" VerticalScrollBarVisibility="Auto" Focusable="False">
+                        <ItemsControl x:Name="GameList" ItemsSource="{Binding Games}" AutomationProperties.AutomationId="ResourceManagerGames" Focusable="False">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type p:ResourceGameItem}">
+                                    <Border Margin="0,0,0,8" CornerRadius="{StaticResource Radius.Card}" Background="{StaticResource Brush.Raised}"
+                                            BorderBrush="{StaticResource Brush.Stroke}" BorderThickness="1">
+                                        <StackPanel>
+                                            <ToggleButton IsChecked="{Binding IsExpanded}" Cursor="Hand" FocusVisualStyle="{StaticResource Focus.Visual}"
+                                                          AutomationProperties.Name="{Binding AccessibleName}" AutomationProperties.HelpText="{Binding ExpandText}"
+                                                          AutomationProperties.AutomationId="{Binding GameId}" ToolTip="{Binding QualityDetail}">
+                                                <ToggleButton.Template>
+                                                    <ControlTemplate TargetType="ToggleButton">
+                                                        <Border x:Name="Bg" Background="Transparent" Padding="10,9" CornerRadius="{StaticResource Radius.Card}">
+                                                            <ContentPresenter/>
+                                                        </Border>
+                                                        <ControlTemplate.Triggers>
+                                                            <Trigger Property="IsMouseOver" Value="True">
+                                                                <Setter TargetName="Bg" Property="Background" Value="{StaticResource Brush.Hover}"/>
+                                                            </Trigger>
+                                                        </ControlTemplate.Triggers>
+                                                    </ControlTemplate>
+                                                </ToggleButton.Template>
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" MinWidth="96"/><ColumnDefinition Width="78"/><ColumnDefinition Width="78"/><ColumnDefinition Width="60"/><ColumnDefinition Width="104"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions><ColumnDefinition Width="16"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                                        <TextBlock x:Name="Chevron" Style="{StaticResource Text.Icon}" FontSize="9" Text="&#xE70D;" Foreground="{StaticResource Brush.TextTertiary}"/>
+                                                        <controls:GameAvatar Grid.Column="1" Size="26" Margin="4,0,10,0" Initials="{Binding Initials}" ColorIndex="{Binding ColorIndex}"/>
+                                                        <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                                            <TextBlock Text="{Binding Name}" Style="{StaticResource Text.Body}" FontWeight="SemiBold" ToolTip="{Binding Name}"/>
+                                                            <TextBlock Text="{Binding SessionsText}" Style="{StaticResource Text.Caption}" Margin="0,1,0,0" ToolTip="{Binding SessionsText}"/>
+                                                        </StackPanel>
+                                                    </Grid>
+                                                    <TextBlock Grid.Column="1" Text="{Binding RamText}" Style="{StaticResource Cell}" FontWeight="SemiBold"/>
+                                                    <TextBlock Grid.Column="2" Text="{Binding CommitText}" Style="{StaticResource Cell}" FontWeight="SemiBold"/>
+                                                    <TextBlock Grid.Column="3" Text="{Binding CpuText}" Style="{StaticResource Cell}" FontWeight="SemiBold"/>
+                                                    <StackPanel Grid.Column="4" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                                        <TextBlock Style="{StaticResource Text.Icon}" FontSize="11" Text="&#xE7BA;" Margin="0,0,6,0" Foreground="{StaticResource Brush.Error}"
+                                                                   ToolTip="{Binding IncidentText}" Visibility="{Binding IncidentText, Converter={StaticResource NonEmpty}}"/>
+                                                        <Ellipse Width="6" Height="6" Margin="0,0,5,0" VerticalAlignment="Center" Fill="{Binding Quality, Converter={StaticResource QualityBrush}}"/>
+                                                        <TextBlock Text="{Binding QualityText}" Style="{StaticResource QualityText}"/>
+                                                    </StackPanel>
+                                                </Grid>
+                                            </ToggleButton>
+                                            <ItemsControl x:Name="GameAccounts" ItemsSource="{Binding Accounts}" Margin="30,0,0,6" Focusable="False"
+                                                          ItemTemplate="{StaticResource AccountRow}">
+                                                <ItemsControl.ItemContainerStyle>
+                                                    <Style TargetType="ContentPresenter">
+                                                        <Setter Property="Margin" Value="10,5,10,5"/>
+                                                        <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}"/>
+                                                    </Style>
+                                                </ItemsControl.ItemContainerStyle>
+                                            </ItemsControl>
+                                        </StackPanel>
+                                    </Border>
+                                    <DataTemplate.Triggers>
+                                        <DataTrigger Binding="{Binding IsExpanded}" Value="False">
+                                            <Setter TargetName="GameAccounts" Property="Visibility" Value="Collapsed"/>
+                                            <Setter TargetName="Chevron" Property="Text" Value="&#xE76C;"/>
+                                        </DataTrigger>
+                                    </DataTemplate.Triggers>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                    <TextBlock Grid.Row="2" Text="{Binding EmptyText}" Style="{StaticResource Text.Secondary}" TextWrapping="Wrap" Margin="10,16"
+                               VerticalAlignment="Top" Visibility="{Binding EmptyText, Converter={StaticResource NonEmpty}}" AutomationProperties.AutomationId="GamesEmpty"/>
+                    <TextBlock Grid.Row="3" Text="{Binding NotRunningText}" Style="{StaticResource Text.Caption}" Margin="10,12,0,2"
+                               Visibility="{Binding NotRunningText, Converter={StaticResource NonEmpty}}"/>
+                </Grid>
+
+                <!-- ======================================================== by account -->
+                <Grid x:Name="AccountsSection" Visibility="Collapsed" Margin="0,0,22,12">
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                    <ContentControl Content="{Binding}" ContentTemplate="{StaticResource SearchBar}" Focusable="False" IsTabStop="False"/>
+                    <ContentControl Grid.Row="1" Content="{Binding}" ContentTemplate="{StaticResource ColumnHeaders}" Focusable="False" IsTabStop="False"/>
+                    <ListBox x:Name="AccountList" Grid.Row="2" ItemsSource="{Binding Accounts}" SelectedItem="{Binding SelectedAccount}"
+                             ItemTemplate="{StaticResource AccountRow}" ItemContainerStyle="{StaticResource AccountItem}"
+                             Background="Transparent" BorderThickness="0" Padding="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                             VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel"
+                             AutomationProperties.AutomationId="ResourceManagerAccounts" AutomationProperties.Name="{p:T rm.nav.accounts}"/>
+                    <TextBlock Grid.Row="2" Text="{Binding EmptyText}" Style="{StaticResource Text.Secondary}" TextWrapping="Wrap" Margin="10,16"
+                               VerticalAlignment="Top" Visibility="{Binding EmptyText, Converter={StaticResource NonEmpty}}" AutomationProperties.AutomationId="AccountsEmpty"/>
+                    <TextBlock Grid.Row="3" Text="{Binding NotRunningText}" Style="{StaticResource Text.Caption}" Margin="10,12,0,2"
+                               Visibility="{Binding NotRunningText, Converter={StaticResource NonEmpty}}"/>
+                </Grid>
+
+                <!-- ======================================================== diagnostics -->
+                <ScrollViewer x:Name="DiagnosticsSection" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" Focusable="False" Padding="0,0,22,16">
+                    <StackPanel>
+                        <TextBlock Text="{p:T rm.diag.measured}" Style="{StaticResource Text.Overline}" Margin="0,0,0,8"/>
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Text="{Binding MeasuredProcessesText}" Style="{StaticResource Text.Body}" AutomationProperties.AutomationId="DiagMeasured"/>
+                                <Grid Margin="0,8,0,0">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="150"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+                                    <TextBlock Text="{p:T rm.ram}" Style="{StaticResource Text.Caption}" Margin="0,2"/>
+                                    <TextBlock Grid.Column="1" Text="{Binding RamCoverageText}" Style="{StaticResource Text.Secondary}" Margin="0,2" AutomationProperties.AutomationId="DiagRamCoverage"/>
+                                    <TextBlock Grid.Row="1" Text="{p:T rm.commit}" Style="{StaticResource Text.Caption}" Margin="0,2"/>
+                                    <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding CommitCoverageText}" Style="{StaticResource Text.Secondary}" Margin="0,2" AutomationProperties.AutomationId="DiagCommitCoverage"/>
+                                    <TextBlock Grid.Row="2" Text="{p:T rm.cpu}" Style="{StaticResource Text.Caption}" Margin="0,2"/>
+                                    <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding CpuCoverageText}" Style="{StaticResource Text.Secondary}" Margin="0,2" AutomationProperties.AutomationId="DiagCpuCoverage"/>
+                                    <TextBlock Grid.Row="3" Text="{p:T rm.diag.discovery}" Style="{StaticResource Text.Caption}" Margin="0,2"/>
+                                    <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding DiscoveryText}" Style="{StaticResource Text.Secondary}" Margin="0,2" TextWrapping="Wrap" AutomationProperties.AutomationId="DiagDiscovery"/>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
+                        <TextBlock Text="{p:T rm.diag.breakdown}" Style="{StaticResource Section}"/>
+                        <Border Style="{StaticResource Card}">
+                            <ItemsControl ItemsSource="{Binding Breakdown}" ItemTemplate="{StaticResource BreakdownRow}" Focusable="False"
+                                          AutomationProperties.AutomationId="DiagBreakdown"/>
+                        </Border>
+
+                        <TextBlock Text="{p:T rm.diag.census}" Style="{StaticResource Section}"/>
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Text="{Binding CensusStatusText}" Style="{StaticResource Text.Body}" FontSize="{StaticResource Type.Small}" TextWrapping="Wrap"
+                                           AutomationProperties.AutomationId="DiagCensusStatus"/>
+                                <TextBlock Text="{Binding CensusCountsText}" Style="{StaticResource Text.Secondary}" TextWrapping="Wrap" Margin="0,6,0,0"
+                                           Visibility="{Binding CensusCountsText, Converter={StaticResource NonEmpty}}" AutomationProperties.AutomationId="DiagCensusCounts"/>
+                                <TextBlock Text="{Binding CensusUsageText}" Style="{StaticResource Text.Secondary}" TextWrapping="Wrap" Margin="0,4,0,0"
+                                           Visibility="{Binding CensusUsageText, Converter={StaticResource NonEmpty}}" AutomationProperties.AutomationId="DiagCensusUsage"/>
+                                <ItemsControl ItemsSource="{Binding CensusRows}" ItemTemplate="{StaticResource BreakdownRow}" Margin="0,6,0,0" Focusable="False"
+                                              AutomationProperties.AutomationId="DiagCensusRows"/>
+                                <TextBlock Text="{Binding CensusNote}" Style="{StaticResource Text.Caption}" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                            </StackPanel>
+                        </Border>
+
+                        <TextBlock Text="{p:T rm.diag.incidents}" Style="{StaticResource Section}"/>
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Text="{Binding IncidentsEmptyText}" Style="{StaticResource Text.Secondary}"
+                                           Visibility="{Binding IncidentsEmptyText, Converter={StaticResource NonEmpty}}"/>
+                                <ItemsControl ItemsSource="{Binding Incidents}" Focusable="False" AutomationProperties.AutomationId="DiagIncidents">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate DataType="{x:Type p:ResourceIncidentItem}">
+                                            <Grid Margin="0,3">
+                                                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" MinWidth="120"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                                <TextBlock Text="{Binding TimeText}" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                                <TextBlock Grid.Column="1" Style="{StaticResource Text.Secondary}" VerticalAlignment="Center">
+                                                    <Run Text="{Binding CategoryText, Mode=OneWay}" Foreground="{StaticResource Brush.Text}"/><Run Text="  ·  "/><Run Text="{Binding AccountText, Mode=OneWay}"/>
+                                                </TextBlock>
+                                                <Border Grid.Column="2" Style="{StaticResource Pill}" Padding="7,1" BorderBrush="{Binding IsCurrent, Converter={StaticResource IncidentBrush}}">
+                                                    <TextBlock Text="{Binding StateText}" FontSize="10" FontWeight="SemiBold" Foreground="{Binding IsCurrent, Converter={StaticResource IncidentBrush}}"/>
+                                                </Border>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
+
+                        <TextBlock Text="{p:T rm.diag.faults}" Style="{StaticResource Section}"/>
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Text="{Binding FaultsText}" Style="{StaticResource Text.Secondary}" Visibility="{Binding FaultsText, Converter={StaticResource NonEmpty}}"/>
+                                <ItemsControl ItemsSource="{Binding Faults}" Focusable="False" AutomationProperties.AutomationId="DiagFaults">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate DataType="{x:Type p:ResourceFaultItem}">
+                                            <StackPanel Margin="0,3">
+                                                <TextBlock Text="{Binding Text}" Style="{StaticResource Text.Body}" FontSize="{StaticResource Type.Small}"/>
+                                                <TextBlock Text="{Binding Detail}" Style="{StaticResource Text.Caption}"/>
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!-- ======================================================== resource controls -->
+                <ScrollViewer x:Name="ModesSection" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" Focusable="False" Padding="0,0,22,16">
+                    <StackPanel>
+                        <Border Style="{StaticResource Card}" Margin="0,0,0,12" AutomationProperties.AutomationId="ResourceManagerBanner">
+                            <StackPanel>
+                                <WrapPanel Margin="0,0,0,5">
+                                    <TextBlock Text="{Binding Controls.Summary.Selected}" FontWeight="SemiBold" Margin="0,0,18,2"/>
+                                    <TextBlock Text="{Binding Controls.Summary.Effective}" FontWeight="SemiBold" Foreground="{StaticResource Brush.Info}"
+                                               AutomationProperties.AutomationId="EffectiveResourceMode"/>
+                                </WrapPanel>
+                                <TextBlock Text="{Binding Controls.Summary.Availability}" Style="{StaticResource Text.Secondary}" TextWrapping="Wrap"/>
+                                <StackPanel Margin="0,12,0,0" Visibility="{Binding Controls.OwnerPreview, Converter={StaticResource BoolToVisibility}}">
+                                    <CheckBox x:Name="OwnerPreviewConsentSwitch" Style="{StaticResource Switch}"
+                                              IsChecked="{Binding Controls.OwnerConsented, Mode=OneWay}" IsEnabled="{Binding Controls.CanOwnerOptIn}"
+                                              Click="OwnerPreviewConsent_Click" AutomationProperties.AutomationId="OwnerPreviewConsent">
+                                        <TextBlock Text="{p:T controls.owner.optin}" TextWrapping="Wrap"/>
+                                    </CheckBox>
+                                    <TextBlock Text="{p:T controls.owner.continuity}" Style="{StaticResource Text.Caption}" TextWrapping="Wrap" Margin="0,7,0,0"/>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                        <TextBlock Text="{p:T controls.mode}" Style="{StaticResource Text.Overline}" Margin="0,0,0,7"/>
+                        <UniformGrid x:Name="ModeGrid" Columns="3" Margin="0,0,-8,7" AutomationProperties.AutomationId="ResourceManagerModes"
+                                     IsEnabled="{Binding Controls.CanEdit}">
+                            <RadioButton x:Name="PerformanceChoice" Style="{StaticResource PolicyChoice}" GroupName="PolicyMode"
+                                         Tag="Performance" Click="ResourceMode_Click" AutomationProperties.AutomationId="ModePerformance"
+                                         AutomationProperties.Name="{p:T controls.Performance}">
+                                <StackPanel>
+                                    <TextBlock Text="{p:T controls.Performance}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                    <TextBlock Text="{p:T controls.Performance.help}" Style="{StaticResource Text.Caption}" TextWrapping="Wrap" Margin="0,5,0,0"/>
+                                </StackPanel>
+                            </RadioButton>
+                            <RadioButton x:Name="BalancedChoice" Style="{StaticResource PolicyChoice}" GroupName="PolicyMode"
+                                         Tag="Balanced" Click="ResourceMode_Click" AutomationProperties.AutomationId="ModeBalanced"
+                                         AutomationProperties.Name="{p:T controls.Balanced}">
+                                <StackPanel>
+                                    <TextBlock Text="{p:T controls.Balanced}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                    <TextBlock Text="{p:T controls.Balanced.help}" Style="{StaticResource Text.Caption}" TextWrapping="Wrap" Margin="0,5,0,0"/>
+                                </StackPanel>
+                            </RadioButton>
+                            <RadioButton x:Name="ConservativeChoice" Style="{StaticResource PolicyChoice}" GroupName="PolicyMode"
+                                         Tag="Conservative" Click="ResourceMode_Click" AutomationProperties.AutomationId="ModeConservative"
+                                         AutomationProperties.Name="{p:T controls.Conservative}">
+                                <StackPanel>
+                                    <TextBlock Text="{p:T controls.Conservative}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                    <TextBlock Text="{p:T controls.Conservative.help}" Style="{StaticResource Text.Caption}" TextWrapping="Wrap" Margin="0,5,0,0"/>
+                                </StackPanel>
+                            </RadioButton>
+                        </UniformGrid>
+                        <Border Style="{StaticResource Card}" Margin="0,0,0,10">
+                            <StackPanel>
+                                <TextBlock Text="{p:T controls.budget}" Style="{StaticResource Text.Overline}" Margin="0,0,0,7"/>
+                                <UniformGrid Columns="3" Margin="0,0,-8,0" IsEnabled="{Binding Controls.CanEdit}">
+                                <RadioButton x:Name="AutomaticChoice" Style="{StaticResource PolicyChoice}" GroupName="BudgetKind"
+                                             Tag="Automatic" Click="BudgetKind_Click" AutomationProperties.AutomationId="BudgetAutomatic"
+                                             Content="{p:T controls.Automatic}"/>
+                                <RadioButton x:Name="UnlimitedChoice" Style="{StaticResource PolicyChoice}" GroupName="BudgetKind"
+                                             Tag="Unlimited" Click="BudgetKind_Click" AutomationProperties.AutomationId="BudgetUnlimited"
+                                             Content="{p:T controls.Unlimited}"/>
+                                <RadioButton x:Name="CustomChoice" Style="{StaticResource PolicyChoice}" GroupName="BudgetKind"
+                                             Tag="Custom" Click="BudgetKind_Click" AutomationProperties.AutomationId="BudgetCustom"
+                                             Content="{p:T controls.Custom}"/>
+                                </UniformGrid>
+                                <TextBlock x:Name="BudgetHint" Style="{StaticResource Text.Caption}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                                <StackPanel x:Name="CustomBudgetPanel" Margin="0,8,0,0" Visibility="Collapsed" IsEnabled="{Binding Controls.CanEdit}">
+                                    <WrapPanel x:Name="BudgetPresets" AutomationProperties.AutomationId="BudgetPresets"/>
+                                    <WrapPanel Margin="0,5,0,0">
+                                        <Label Content="{p:T controls.amount}" Target="{Binding ElementName=BudgetAmount}" Padding="0,4,8,4"
+                                               Foreground="{StaticResource Brush.TextSecondary}" VerticalAlignment="Center"/>
+                                        <TextBox x:Name="BudgetAmount" Width="86" MaxLength="8" VerticalContentAlignment="Center"
+                                                 AutomationProperties.AutomationId="BudgetAmount" KeyDown="BudgetAmount_KeyDown"/>
+                                        <Button x:Name="ApplyBudgetButton" Content="{p:T controls.apply}" Style="{StaticResource Button.Brand}" Margin="8,0,0,0"
+                                                Click="ApplyBudget_Click" AutomationProperties.AutomationId="ApplyBudget"/>
+                                    </WrapPanel>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" Margin="0,0,8,0">
+                                    <TextBlock Text="{p:T controls.ram}" Style="{StaticResource Text.Caption}" TextWrapping="Wrap"/>
+                                    <TextBlock Text="{Binding Controls.Summary.Ram}" Style="{StaticResource Figure}" TextWrapping="Wrap"
+                                               AutomationProperties.AutomationId="ControlsRam"/>
+                                    <TextBlock Text="{Binding Controls.Summary.Coverage}" Style="{StaticResource Text.Caption}" TextWrapping="Wrap"
+                                               AutomationProperties.AutomationId="ControlsCoverage"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Margin="0,0,8,0">
+                                    <TextBlock Text="{p:T controls.budget}" Style="{StaticResource Text.Caption}" TextWrapping="Wrap"/>
+                                    <TextBlock Text="{Binding Controls.Summary.Utilization}" Style="{StaticResource Figure}" TextWrapping="Wrap"
+                                               AutomationProperties.AutomationId="ControlsUtilization"/>
+                                    <TextBlock Text="{Binding Controls.Summary.Status}" TextWrapping="Wrap"
+                                               AutomationProperties.AutomationId="ControlsStatus">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock" BasedOn="{StaticResource Text.Caption}">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Controls.Summary.BudgetWarning}" Value="True">
+                                                        <Setter Property="Foreground" Value="{StaticResource Brush.Warning}"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </StackPanel>
+                                <StackPanel Grid.Column="2" Margin="0,0,8,0">
+                                    <TextBlock Text="{p:T controls.pressure}" Style="{StaticResource Text.Caption}" TextWrapping="Wrap"/>
+                                    <TextBlock Text="{Binding Controls.Summary.Pressure}" Style="{StaticResource Figure}" TextWrapping="Wrap"
+                                               AutomationProperties.AutomationId="ControlsPressure"/>
+
+                                </StackPanel>
+                                </Grid>
+                                <Border Height="1" Background="{StaticResource Brush.Stroke}" Margin="0,8,0,7"/>
+                                <TextBlock Text="{Binding Controls.Summary.Sessions}" Style="{StaticResource Text.Secondary}" TextWrapping="Wrap"/>
+                                <TextBlock Text="{Binding Controls.Summary.Actions}" Style="{StaticResource Text.Secondary}" TextWrapping="Wrap" Margin="0,3,0,0"
+                                           AutomationProperties.AutomationId="ResourceActionCounts"/>
+                                <TextBlock Text="{p:T controls.restore.warning}" Foreground="{StaticResource Brush.Warning}" TextWrapping="Wrap" Margin="0,5,0,0"
+                                           Visibility="{Binding Controls.Summary.RestoreWarning, Converter={StaticResource BoolToVisibility}}"/>
+                            </StackPanel>
+                        </Border>
+                        <WrapPanel Margin="0,9,0,0">
+                            <Button x:Name="ResetResourceButton" Content="{p:T controls.reset}" IsEnabled="{Binding Controls.CanEdit}" Click="ResetControls_Click" Margin="0,0,8,4"
+                                    AutomationProperties.AutomationId="ResetResourceControls"/>
+                            <Button x:Name="DisableResourceButton" Content="{p:T controls.emergency}" IsEnabled="{Binding Controls.CanDisable}" Click="EmergencyDisable_Click" Margin="0,0,0,4"
+                                    ToolTip="{p:T controls.emergency.help}" AutomationProperties.AutomationId="EmergencyDisable"
+                                    AutomationProperties.HelpText="{p:T controls.emergency.help}"/>
+                        </WrapPanel>
+                        <TextBlock Text="{Binding Controls.Error}" Visibility="{Binding Controls.Error, Converter={StaticResource NonEmpty}}"
+                                   Foreground="{StaticResource Brush.Warning}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+                        <!-- The shadow and actual diagnostics retain their independent read-only displays. -->
+                        <TextBlock Text="{p:T policy.title}" Style="{StaticResource Section}"/>
+                        <Border Style="{StaticResource Card}" AutomationProperties.AutomationId="ShadowPolicy">
+                            <StackPanel>
+                                <TextBlock Text="{p:T policy.banner}" Style="{StaticResource Text.Body}" FontSize="{StaticResource Type.Small}" TextWrapping="Wrap"
+                                           AutomationProperties.AutomationId="ShadowPolicyBanner"/>
+                                <TextBlock Text="{Binding Shadow.UnavailableText}" Style="{StaticResource Text.Secondary}" TextWrapping="Wrap" Margin="0,6,0,0"
+                                           Visibility="{Binding Shadow.UnavailableText, Converter={StaticResource NonEmpty}}"/>
+                                <TextBlock Text="{Binding Shadow.PressureText}" Style="{StaticResource Text.Secondary}" TextWrapping="Wrap" Margin="0,8,0,0"
+                                           Visibility="{Binding Shadow.PressureText, Converter={StaticResource NonEmpty}}" AutomationProperties.AutomationId="ShadowPressure"/>
+                                <TextBlock Text="{Binding Shadow.EpisodeText}" Style="{StaticResource Text.Secondary}" TextWrapping="Wrap" Margin="0,2,0,0"
+                                           Visibility="{Binding Shadow.EpisodeText, Converter={StaticResource NonEmpty}}" AutomationProperties.AutomationId="ShadowEpisode"/>
+                                <TextBlock Text="{Binding Shadow.CommitText}" Style="{StaticResource Text.Secondary}" Foreground="{StaticResource Brush.Warning}" TextWrapping="Wrap" Margin="0,2,0,0"
+                                           Visibility="{Binding Shadow.CommitText, Converter={StaticResource NonEmpty}}" AutomationProperties.AutomationId="ShadowCommit"/>
+                                <TextBlock Text="{Binding Shadow.ConfigText}" Style="{StaticResource Text.Caption}" TextWrapping="Wrap" Margin="0,8,0,0"
+                                           AutomationProperties.AutomationId="ShadowConfig"/>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Phase 5E.2: experimental actual lane. Collapsed unless an isolated probe armed the adapter (never in production). -->
+                        <Border Style="{StaticResource Card}" Margin="0,10,0,0" BorderBrush="{StaticResource Brush.Warning}" BorderThickness="1"
+                                Visibility="{Binding Shadow.ActualTitle, Converter={StaticResource NonEmpty}}" AutomationProperties.AutomationId="ActualPolicy">
+                            <StackPanel>
+                                <TextBlock Text="{Binding Shadow.ActualTitle}" FontWeight="SemiBold" Foreground="{StaticResource Brush.Warning}" TextWrapping="Wrap"/>
+                                <TextBlock Text="{Binding Shadow.ActualStatus}" Style="{StaticResource Text.Secondary}" TextWrapping="Wrap" Margin="0,4,0,6"/>
+                                <ItemsControl ItemsSource="{Binding Shadow.ActualRows}" Focusable="False" AutomationProperties.AutomationId="ActualRows">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate DataType="{x:Type p:ShadowActualItem}">
+                                            <Grid Margin="0,2">
+                                                <Grid.ColumnDefinitions><ColumnDefinition Width="80"/><ColumnDefinition Width="80"/><ColumnDefinition Width="70"/><ColumnDefinition Width="60"/><ColumnDefinition Width="150"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                                <TextBlock Text="{Binding SessionText}" Style="{StaticResource Text.Caption}"/>
+                                                <TextBlock Grid.Column="1" Text="{Binding GenerationText}" Style="{StaticResource Text.Caption}"/>
+                                                <TextBlock Grid.Column="2" Text="{Binding RequestedText}" Style="{StaticResource Text.Secondary}"/>
+                                                <TextBlock Grid.Column="3" Text="{Binding PendingText}" Style="{StaticResource Text.Secondary}"/>
+                                                <TextBlock Grid.Column="4" Text="{Binding ConfirmedText}" Style="{StaticResource Text.Secondary}" TextWrapping="Wrap"/>
+                                                <StackPanel Grid.Column="5">
+                                                    <TextBlock Text="{Binding ReasonText}" Style="{StaticResource Text.Secondary}" TextWrapping="Wrap"/>
+                                                    <TextBlock Text="{Binding FailureText}" Style="{StaticResource Text.Caption}" Foreground="{StaticResource Brush.Warning}" TextWrapping="Wrap"
+                                                               Visibility="{Binding FailureText, Converter={StaticResource NonEmpty}}"/>
+                                                    <TextBlock Text="{Binding LatencyText}" Style="{StaticResource Text.Caption}"
+                                                               Visibility="{Binding LatencyText, Converter={StaticResource NonEmpty}}"/>
+                                                </StackPanel>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <ItemsControl ItemsSource="{Binding Shadow.ActualTransitions}" Focusable="False" Margin="0,6,0,0" AutomationProperties.AutomationId="ActualTransitions">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate><TextBlock Text="{Binding}" Style="{StaticResource Text.Caption}" TextWrapping="Wrap"/></DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
+
+                        <ItemsControl ItemsSource="{Binding Shadow.Lanes}" Focusable="False" Margin="0,10,-10,0" AutomationProperties.AutomationId="ShadowLanes">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><UniformGrid Columns="3"/></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type p:ShadowLaneItem}">
+                                    <Border Style="{StaticResource Card}" Margin="0,0,10,10">
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding BadgeText}" FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource Brush.TextTertiary}" Margin="0,0,0,3"/>
+                                            <TextBlock Text="{Binding ModeText}" FontWeight="SemiBold" Foreground="{StaticResource Brush.Text}" TextWrapping="Wrap"/>
+                                            <TextBlock Text="{Binding EligibleText}" Style="{StaticResource Text.Secondary}" Margin="0,6,0,0"/>
+                                            <TextBlock Text="{Binding LowText}" Style="{StaticResource Text.Secondary}"/>
+                                            <TextBlock Text="{Binding RestoresText}" Style="{StaticResource Text.Secondary}"/>
+                                            <TextBlock Text="{Binding StateText}" Style="{StaticResource Text.Caption}" Margin="0,6,0,0" TextWrapping="Wrap"/>
+                                            <TextBlock Text="{Binding LastText}" Style="{StaticResource Text.Caption}" TextWrapping="Wrap"
+                                                       Visibility="{Binding LastText, Converter={StaticResource NonEmpty}}"/>
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <TextBlock Text="{p:T policy.sessions.title}" Style="{StaticResource Section}"/>
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <Grid Margin="0,0,0,4">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition Width="2*"/><ColumnDefinition Width="3*"/><ColumnDefinition Width="3*"/></Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="2" Text="{Binding Shadow.BalancedHeader}" Style="{StaticResource Text.Caption}" Margin="0,0,8,0"/>
+                                    <TextBlock Grid.Column="3" Text="{Binding Shadow.ConservativeHeader}" Style="{StaticResource Text.Caption}"/>
+                                </Grid>
+                                <TextBlock Text="{Binding Shadow.SessionsEmptyText}" Style="{StaticResource Text.Secondary}"
+                                           Visibility="{Binding Shadow.SessionsEmptyText, Converter={StaticResource NonEmpty}}"/>
+                                <ItemsControl ItemsSource="{Binding Shadow.Sessions}" Focusable="False" AutomationProperties.AutomationId="ShadowSessions">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate DataType="{x:Type p:ShadowSessionItem}">
+                                            <Grid Margin="0,4">
+                                                <Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition Width="2*"/><ColumnDefinition Width="3*"/><ColumnDefinition Width="3*"/></Grid.ColumnDefinitions>
+                                                <TextBlock Text="{Binding Name}" Style="{StaticResource Text.Body}" FontSize="{StaticResource Type.Small}" TextTrimming="CharacterEllipsis" Margin="0,0,8,0"/>
+                                                <TextBlock Grid.Column="1" Text="{Binding PresenceText}" Style="{StaticResource Text.Secondary}" TextWrapping="Wrap" Margin="0,0,8,0"/>
+                                                <TextBlock Grid.Column="2" Text="{Binding BalancedText}" Style="{StaticResource Text.Secondary}" TextWrapping="Wrap" Margin="0,0,8,0"/>
+                                                <TextBlock Grid.Column="3" Text="{Binding ConservativeText}" Style="{StaticResource Text.Secondary}" TextWrapping="Wrap"/>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
+
+                        <TextBlock Text="{p:T policy.history.title}" Style="{StaticResource Section}"/>
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Text="{Binding Shadow.HistoryEmptyText}" Style="{StaticResource Text.Secondary}"
+                                           Visibility="{Binding Shadow.HistoryEmptyText, Converter={StaticResource NonEmpty}}"/>
+                                <ItemsControl ItemsSource="{Binding Shadow.History}" Focusable="False" AutomationProperties.AutomationId="ShadowHistory">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate DataType="{x:Type p:ShadowHistoryItem}">
+                                            <Grid Margin="0,2">
+                                                <Grid.ColumnDefinitions><ColumnDefinition Width="80"/><ColumnDefinition Width="110"/><ColumnDefinition Width="90"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                                <TextBlock Text="{Binding TimeText}" Style="{StaticResource Text.Caption}"/>
+                                                <TextBlock Grid.Column="1" Text="{Binding ModeText}" Style="{StaticResource Text.Caption}"/>
+                                                <TextBlock Grid.Column="2" Text="{Binding SessionText}" Style="{StaticResource Text.Caption}"/>
+                                                <TextBlock Grid.Column="3" Text="{Binding ReasonText}" Style="{StaticResource Text.Secondary}" TextWrapping="Wrap"/>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
+                        <TextBlock Text="{Binding Shadow.OverheadText}" Style="{StaticResource Text.Caption}" TextWrapping="Wrap" Margin="0,8,0,0"
+                                   Visibility="{Binding Shadow.OverheadText, Converter={StaticResource NonEmpty}}" AutomationProperties.AutomationId="ShadowOverhead"/>
+                        <TextBlock Text="{p:T policy.footer}" Style="{StaticResource Text.Caption}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                    </StackPanel>
+                </ScrollViewer>
+            </Grid>
+        </Grid>
+
+        <Border Grid.Row="2" Padding="24,10" BorderBrush="{StaticResource Brush.Stroke}" BorderThickness="0,1,0,0">
+            <Grid>
+                <!-- Shown only on the sections that have a sortable list (set in SectionList_SelectionChanged). -->
+                <TextBlock x:Name="SortStatus" Text="{Binding SortText}" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="0,0,110,0"
+                           Visibility="Collapsed" AutomationProperties.AutomationId="ResourceManagerSort"/>
+                <Button Content="{p:T rm.close}" HorizontalAlignment="Right" MinWidth="90" IsCancel="True" Click="Close_Click"
+                        AutomationProperties.AutomationId="ResourceManagerClose"/>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

@@ -4,7 +4,7 @@ namespace PokeQuad.Config;
 
 public static class AppConfig
 {
-    // Change this one value to update the Home destination for all four accounts.
+    // Default Home destination for all accounts.
     public const string DefaultUrl = "https://poke.idleworld.online/";
     public const string DefaultLicensingApiUrl = "https://driftr-licensing-api.onrender.com/";
     public const string UpdateOwner = "aliriojunior";
@@ -14,7 +14,34 @@ public static class AppConfig
         new($"https://api.github.com/repos/{UpdateOwner}/{UpdateRepository}/releases?per_page=30");
     public static TimeSpan AutomaticUpdateCheckInterval { get; } = TimeSpan.FromHours(24);
 
-    public static string BrowserHomeUrl { get; } = ResolveBrowserHomeUrl(
+#if DRIFTR_RELEASE_CANDIDATE
+    public static bool IsReleaseCandidate => true;
+#else
+    public static bool IsReleaseCandidate => false;
+#endif
+
+#if DRIFTR_OWNER_PREVIEW || DRIFTR_RELEASE_CANDIDATE
+#if DRIFTR_OWNER_PREVIEW
+    public static bool IsOwnerPreview => true;
+    public static string AppDataDirectory { get; } =
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DRIFTR-OwnerPreview");
+    public static string LegacyAppDataDirectory => Path.Combine(AppDataDirectory, "Legacy");
+#else
+    public static bool IsOwnerPreview => false;
+    public static string AppDataDirectory { get; } =
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DRIFTR");
+    public static string LegacyAppDataDirectory { get; } =
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RyVex");
+#endif
+    public static string BrowserHomeUrl => DefaultUrl;
+    public static bool SkipInitialNavigationForDiagnostics => false;
+    public static Uri LicensingApiBaseUri { get; } = new(DefaultLicensingApiUrl);
+#else
+    public static bool IsOwnerPreview => false;
+    public static string BrowserHomeUrl { get; } =
+        Environment.GetEnvironmentVariable("DRIFTR_RUNTIME_PROBE") == "1"
+            ? Environment.GetEnvironmentVariable("DRIFTR_PROBE_URL") ?? string.Empty
+            : ResolveBrowserHomeUrl(
         Environment.GetEnvironmentVariable("DRIFTR_MEMORY_DIAGNOSTICS"),
         Environment.GetEnvironmentVariable("DRIFTR_MEMORY_DIAGNOSTICS_URL"));
 
@@ -30,12 +57,14 @@ public static class AppConfig
 
     public static Uri LicensingApiBaseUri { get; } = ResolveLicensingApiBaseUri(
         Environment.GetEnvironmentVariable("DRIFTR_LICENSE_API_URL"));
+#endif
 
     public static string ProfilesDirectory { get; } = Path.Combine(AppDataDirectory, "Profiles");
 
     public static string GetProfileDirectory(int accountNumber) =>
         Path.Combine(ProfilesDirectory, $"Account{accountNumber}");
 
+#if !DRIFTR_RELEASE_CANDIDATE && !DRIFTR_OWNER_PREVIEW
     private static string ResolveAppDataDirectory()
     {
         return ResolveDirectory(
@@ -48,6 +77,8 @@ public static class AppConfig
         string? configured = Environment.GetEnvironmentVariable(variableName);
         return Path.GetFullPath(string.IsNullOrWhiteSpace(configured) ? defaultPath : configured);
     }
+
+#endif
 
 #if DEBUG
     internal const bool AllowInsecureLoopbackLicensingApi = true;

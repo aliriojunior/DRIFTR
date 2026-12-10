@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Automation;
 using PokeQuad.Controls;
 using PokeQuad.Models;
+using PokeQuad.Presentation;
 
 namespace PokeQuad;
 
@@ -16,8 +17,9 @@ public partial class DetachedBrowserWindow : Window
         Panel = panel;
         AccountNumber = panel.AccountNumber;
         AutomationProperties.SetAutomationId(this, $"DetachedAccount{AccountNumber}");
-        Title = $"DRIFTR — Account {AccountNumber}";
-        AccountTitle.Text = $"ACCOUNT {AccountNumber} · {panel.AccountName.ToUpperInvariant()}";
+        RenderTitle();
+        UiText.Instance.LanguageChanged += OnLanguageChanged;
+        Closed += (_, _) => UiText.Instance.LanguageChanged -= OnLanguageChanged;
         BrowserHost.Content = panel;
         Left = bounds.Left;
         Top = bounds.Top;
@@ -53,11 +55,21 @@ public partial class DetachedBrowserWindow : Window
     public void ReplacePanel(BrowserPanel panel)
     {
         if (panel.AccountNumber != AccountNumber)
-            throw new InvalidOperationException("A detached window can only host its original account number.");
+            throw new InvalidOperationException("A detached window can only host its original layout position.");
         BrowserHost.Content = null;
         Panel = panel;
-        AccountTitle.Text = $"ACCOUNT {AccountNumber} · {panel.AccountName.ToUpperInvariant()}";
+        RenderTitle();
         BrowserHost.Content = panel;
+    }
+
+    private void OnLanguageChanged(object? sender, EventArgs e) => RenderTitle();
+
+    /// <summary>Position, account and game; refreshed after a rename, a panel swap or a language change.</summary>
+    public void RenderTitle()
+    {
+        Title = $"DRIFTR — {Panel.AccountName}";
+        PositionText.Text = UiText.Instance.Format("detached.position", AccountNumber);
+        AccountTitle.Text = Panel.GameName.Length > 0 ? $"{Panel.AccountName}  ·  {Panel.GameName}" : Panel.AccountName;
     }
 
     public void CloseWithoutDocking()

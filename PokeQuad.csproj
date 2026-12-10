@@ -18,6 +18,45 @@
     <ApplicationIcon>Assets\driftr.ico</ApplicationIcon>
   </PropertyGroup>
 
+  <!--
+    Phase 4D experimental session capacity (8, 12 and 16 synthetic sessions). Development only:
+    compiled only with -p:DriftrExperimentalCapacity=true, into separate bin\<Configuration>-capacity and
+    obj\<Configuration>-capacity folders. The default Debug and Release builds and the Release publish profile
+    used by the installer never define DRIFTR_EXPERIMENTAL_CAPACITY, so none of that code ships.
+  -->
+  <PropertyGroup Condition="'$(DriftrExperimentalCapacity)' == 'true'">
+    <DefineConstants>$(DefineConstants);DRIFTR_EXPERIMENTAL_CAPACITY</DefineConstants>
+    <OutputPath>bin\$(Configuration)-capacity\</OutputPath>
+    <IntermediateOutputPath>obj\$(Configuration)-capacity\</IntermediateOutputPath>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(DriftrOwnerPreview)' == 'true'">
+    <DefineConstants>$(DefineConstants);DRIFTR_OWNER_PREVIEW</DefineConstants>
+    <Version>2.0.0-owner-preview.2</Version>
+    <FileVersion>2.0.0.0</FileVersion>
+    <AssemblyVersion>2.0.0.0</AssemblyVersion>
+    <Product>DRIFTR Owner Preview</Product>
+    <OutputPath>bin\$(Configuration)-ownerpreview\</OutputPath>
+    <IntermediateOutputPath>obj\$(Configuration)-ownerpreview\</IntermediateOutputPath>
+  </PropertyGroup>
+  <Target Name="ValidateOwnerPreviewBuild" BeforeTargets="PrepareForBuild" Condition="'$(DriftrOwnerPreview)' == 'true'">
+    <Error Condition="'$(Configuration)' != 'Release' Or '$(DriftrExperimentalCapacity)' == 'true'"
+           Text="The owner preview requires Release without the experimental fixture." />
+  </Target>
+
+  <PropertyGroup Condition="'$(DriftrReleaseCandidate)' == 'true'">
+    <DefineConstants>$(DefineConstants);DRIFTR_RELEASE_CANDIDATE</DefineConstants>
+    <Version>2.0.0-rc.1</Version>
+    <FileVersion>2.0.0.0</FileVersion>
+    <AssemblyVersion>2.0.0.0</AssemblyVersion>
+    <OutputPath>bin\$(Configuration)-releasecandidate\</OutputPath>
+    <IntermediateOutputPath>obj\$(Configuration)-releasecandidate\</IntermediateOutputPath>
+  </PropertyGroup>
+  <Target Name="ValidateReleaseCandidateBuild" BeforeTargets="PrepareForBuild" Condition="'$(DriftrReleaseCandidate)' == 'true'">
+    <Error Condition="'$(Configuration)' != 'Release' Or '$(DriftrExperimentalCapacity)' == 'true' Or '$(DriftrOwnerPreview)' == 'true'"
+           Text="The release candidate requires a public Release build without the owner preview or experimental fixture." />
+  </Target>
+
   <ItemGroup>
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4191.47" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="8.0.0" />
@@ -25,6 +64,12 @@
 
   <ItemGroup>
     <Resource Include="Assets\driftr.ico" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Tests drive the library store's interrupted-write hook; the synthetic screenshot probe drives sidebar actions. -->
+    <InternalsVisibleTo Include="DRIFTR.Tests" />
+    <InternalsVisibleTo Include="DRIFTR.MemoryRuntimeProbe" />
   </ItemGroup>
 
   <ItemGroup>

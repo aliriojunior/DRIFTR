@@ -6,8 +6,21 @@
     <Nullable>enable</Nullable>
     <NuGetAudit>false</NuGetAudit>
   </PropertyGroup>
+  <!-- Phase 4D: see PokeQuad.csproj. Development-only experimental capacity build, separate output folders. -->
+  <PropertyGroup Condition="'$(DriftrExperimentalCapacity)' == 'true'">
+    <DefineConstants>$(DefineConstants);DRIFTR_EXPERIMENTAL_CAPACITY</DefineConstants>
+    <OutputPath>bin\$(Configuration)-capacity\</OutputPath>
+    <IntermediateOutputPath>obj\$(Configuration)-capacity\</IntermediateOutputPath>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(DriftrOwnerPreview)' == 'true'">
+    <DefineConstants>$(DefineConstants);DRIFTR_OWNER_PREVIEW</DefineConstants>
+    <OutputPath>bin\$(Configuration)-ownerpreview\</OutputPath>
+    <IntermediateOutputPath>obj\$(Configuration)-ownerpreview\</IntermediateOutputPath>
+  </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\PokeQuad.csproj" />
     <Compile Remove="LiveRefreshProbe.cs" />
+    <!-- Phase 5E.2: the pre-registered continuity criteria, tested exactly as the runtime probe applies them. -->
+    <Compile Include="..\Diagnostics\RuntimeProbe\ContinuityCriteria.cs" Link="ContinuityCriteria.cs" />
   </ItemGroup>
 </Project>

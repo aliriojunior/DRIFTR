@@ -1,4 +1,16 @@
-<Project Sdk="Microsoft.NET.Sdk">
+<Project>
+  <!--
+    Phase 5E.2 (risk R10): this project lives in the same folder as DRIFTR.Tests.csproj. With the default layout both
+    projects used Tests\obj\ (restore assets, apphost.exe and intermediate assembly) and Tests\bin\<Configuration>\, so
+    building one could replace the other's app host or DRIFTR.dll. Its intermediate and output folders are therefore
+    separate, for both the production and the experimental flavor. BaseIntermediateOutputPath must be set before the SDK
+    props are imported, hence the explicit SDK imports.
+  -->
+  <PropertyGroup>
+    <BaseIntermediateOutputPath>obj\LiveProbe\</BaseIntermediateOutputPath>
+    <BaseOutputPath>bin\LiveProbe\</BaseOutputPath>
+  </PropertyGroup>
+  <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" />
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net8.0-windows</TargetFramework>
@@ -7,8 +19,15 @@
     <NuGetAudit>false</NuGetAudit>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
   </PropertyGroup>
+  <!-- Same convention as the other projects: the experimental flavor never shares a folder with the production one. -->
+  <PropertyGroup Condition="'$(DriftrExperimentalCapacity)' == 'true'">
+    <DefineConstants>$(DefineConstants);DRIFTR_EXPERIMENTAL_CAPACITY</DefineConstants>
+    <OutputPath>bin\LiveProbe\$(Configuration)-capacity\</OutputPath>
+    <IntermediateOutputPath>obj\LiveProbe\$(Configuration)-capacity\</IntermediateOutputPath>
+  </PropertyGroup>
   <ItemGroup>
     <Compile Include="LiveRefreshProbe.cs" />
     <ProjectReference Include="..\PokeQuad.csproj" />
   </ItemGroup>
+  <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
 </Project>
