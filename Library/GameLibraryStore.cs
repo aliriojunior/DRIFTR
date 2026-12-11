@@ -76,12 +76,20 @@ public sealed class GameLibraryStore
         Directory = Path.GetFullPath(directory);
         FilePath = Path.Combine(Directory, "library.json");
         BackupPath = FilePath + ".bak";
+        CompatibilityBackupPath = Path.Combine(Directory, "library.schema1-backup.json");
         _clock = clock ?? (() => DateTimeOffset.UtcNow);
     }
 
     public string Directory { get; }
     public string FilePath { get; }
     public string BackupPath { get; }
+
+    /// <summary>
+    /// A one-time copy of the last schema 1 library (the format DRIFTR 2.0-2.1.0 read), kept when a save first
+    /// replaces it with schema 2 (the built-in game was removed). DRIFTR never reads it by itself, so nothing removed
+    /// comes back; a user who returns to an older DRIFTR can restore it by hand. Never overwritten once it exists.
+    /// </summary>
+    public string CompatibilityBackupPath { get; }
     public bool CanSave { get; private set; } = true;
 
     /// <summary>Test hook: runs after the temporary file is written and before it is swapped in.</summary>
@@ -267,6 +275,9 @@ public sealed class GameLibraryStore
             string? current = Fingerprint(FilePath);
             if (_hasBaseline && !string.Equals(current, _baseline, StringComparison.Ordinal))
                 throw new LibraryConflictException();
+            if (SchemaVersionFor(snapshot) != BuiltInCompatibleSchemaVersion && !File.Exists(CompatibilityBackupPath) &&
+                ReadSchemaVersion(FilePath) == BuiltInCompatibleSchemaVersion)
+                File.Copy(FilePath, CompatibilityBackupPath);
             if (File.Exists(FilePath)) File.Replace(temporary, FilePath, BackupPath, ignoreMetadataErrors: true);
             else File.Move(temporary, FilePath);
             SetBaseline(Hash(bytes));
@@ -274,6 +285,23 @@ public sealed class GameLibraryStore
         finally
         {
             try { if (File.Exists(temporary)) File.Delete(temporary); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        }
+    }
+
+    /// <summary>The schemaVersion of a library file, or null when it is missing or unreadable (then nothing is copied).</summary>
+    private static int? ReadSchemaVersion(string path)
+    {
+        try
+        {
+            if (!File.Exists(path)) return null;
+            using JsonDocument document = JsonDocument.Parse(File.ReadAllBytes(path));
+            return document.RootElement.ValueKind == JsonValueKind.Object &&
+                   document.RootElement.TryGetProperty("schemaVersion", out JsonElement version) && version.TryGetInt32(out int value)
+                ? value : null;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
+        {
+            return null;
         }
     }
 

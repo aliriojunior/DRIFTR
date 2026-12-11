@@ -408,8 +408,10 @@ public sealed class UiText : INotifyPropertyChanged
         ["library.removeGame.some"] = ("Its {0} account(s) are removed from the library too.", "As {0} conta(s) dele também saem da biblioteca."),
         ["library.removeGame.data"] = ("Their browser data (sign-ins, cookies) is not deleted and stays on this computer.",
             "Os dados de navegador delas (logins, cookies) não são excluídos e continuam neste computador."),
-        ["library.removeGame.legacy"] = ("This game holds your DRIFTR 1.x accounts. DRIFTR does not add it back by itself.",
-            "Este jogo guarda suas contas do DRIFTR 1.x. O DRIFTR não o adiciona de volta sozinho."),
+        ["library.removeGame.legacy"] = ("This game holds your DRIFTR 1.x accounts. DRIFTR does not add it back by itself. " +
+            "Afterwards, DRIFTR 2.1.0 and earlier can open your library only read-only; a copy of the current library is kept as library.schema1-backup.json.",
+            "Este jogo guarda suas contas do DRIFTR 1.x. O DRIFTR não o adiciona de volta sozinho. " +
+            "Depois disso, o DRIFTR 2.1.0 e versões anteriores só abrem sua biblioteca para leitura; uma cópia da biblioteca atual fica guardada como library.schema1-backup.json."),
         ["library.removeAccount.title"] = ("Remove Account", "Remover conta"),
         ["library.removeAccount.running"] = ("Stop {0} before removing it.", "Pare {0} antes de removê-la."),
         ["library.removeAccount.confirm"] = ("Remove {0} from your library?", "Remover {0} da sua biblioteca?"),

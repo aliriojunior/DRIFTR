@@ -535,6 +535,8 @@ static class LibraryWorkspaceTests
         Check(rebuilt.Status == LibraryLoadStatus.RebuiltAfterDamage && rebuilt.Snapshot.Games.Count == 0 && rebuilt.PreservedFiles.Count == 1,
             "A damaged library on a fresh install is set aside and rebuilt empty (no legacy game).");
         Check(!Directory.Exists(profiles), "None of this creates 1.x account folders.");
+        Check(!File.Exists(NewStore(appData).CompatibilityBackupPath),
+            "A library that was never schema 1 gets no compatibility backup.");
     }
 
     static void TestUpgradeKeepsEveryGame(string root)
@@ -568,12 +570,29 @@ static class LibraryWorkspaceTests
         library.RemoveGame(LibraryRules.BuiltInGameId, _ => false);
         Check(library.Games.Single().Id == user.Id && library.Profiles.Single().Id == userProfile.Id && IsValid(library.ToSnapshot()),
             "Removing Main game removes its 1.x accounts and keeps every other game and account.");
+        string compatibilityBackup = NewStore(appData).CompatibilityBackupPath;
+        Check(!File.Exists(compatibilityBackup), "No compatibility backup exists while the library is schema 1.");
         NewStore(appData).SaveNow(library.ToSnapshot());
+        Check(File.Exists(compatibilityBackup) && File.ReadAllText(compatibilityBackup) == before &&
+              GameLibraryStore.Parse(before, out _).Games.Any(game => game.IsBuiltIn),
+            "The first schema 2 save keeps the previous schema 1 library, byte for byte, as library.schema1-backup.json.");
         GameLibrarySnapshot after = LoadFresh(NewStore(appData), profiles).Snapshot;
         Check(after.Games.All(game => game.Id != LibraryRules.BuiltInGameId) && after.Profiles.All(profile => profile.LegacySlot is null) &&
               LibraryFileText(appData).Contains("\"schemaVersion\": 2"),
             "A removed Main game stays removed after restart, even though 1.x folders still exist.");
         Check(Directory.Exists(Path.Combine(profiles, "Account2")), "Removing Main game never deletes 1.x browser data.");
+        library = new GameLibrary(after);
+        library.RenameGame(user.Id, "User renamed");
+        NewStore(appData).SaveNow(library.ToSnapshot());
+        Check(File.ReadAllText(compatibilityBackup) == before && LoadFresh(NewStore(appData), profiles).Snapshot.Games.All(game => !game.IsBuiltIn),
+            "Later saves never overwrite the compatibility backup, and DRIFTR never reads it back (Main game stays removed).");
+        // Recovery path for a downgrade: with DRIFTR closed, the backup restored as library.json is read normally.
+        string restoredRoot = Path.Combine(root, "Restored");
+        Directory.CreateDirectory(restoredRoot);
+        File.Copy(compatibilityBackup, NewStore(restoredRoot).FilePath);
+        LibraryLoadResult restored = LoadFresh(NewStore(restoredRoot), profiles);
+        Check(restored.Status == LibraryLoadStatus.Loaded && restored.Snapshot.Games.Any(game => game.IsBuiltIn) && restored.Snapshot.Profiles.Count == 5,
+            "Restoring the compatibility backup by hand gives back the earlier library intact (checksum valid).");
 
         // The session registry only removes a 1.x profile when explicitly asked to.
         ProfileRegistry registry = ProfileRegistry.CreateLegacy(slot => Path.Combine(profiles, $"Account{slot}"));
