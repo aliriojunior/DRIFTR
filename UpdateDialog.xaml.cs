@@ -59,7 +59,7 @@ public partial class UpdateDialog : Window
     {
         _view = view;
         UiText text = UiText.Instance;
-        string T(string key, params object[] args) => args.Length == 0 ? text[key] : string.Format(CultureInfo.CurrentCulture, text[key], args);
+        string T(string key, params object[] args) => args.Length == 0 ? text[key] : string.Format(text.Culture, text[key], args);
 
         TitleText.Text = view.Phase switch
         {
@@ -132,8 +132,8 @@ public partial class UpdateDialog : Window
     }
 
     public static string FormatBytes(long bytes) => bytes >= 1024 * 1024
-        ? string.Format(CultureInfo.CurrentCulture, "{0:0.0} MB", bytes / 1024d / 1024d)
-        : string.Format(CultureInfo.CurrentCulture, "{0:0} KB", Math.Ceiling(bytes / 1024d));
+        ? string.Format(UiText.Instance.Culture, "{0:0.0} MB", bytes / 1024d / 1024d)
+        : string.Format(UiText.Instance.Culture, "{0:0} KB", Math.Ceiling(bytes / 1024d));
 
     private void Primary_Click(object sender, RoutedEventArgs e) => PrimaryRequested?.Invoke(this, EventArgs.Empty);
     private void Secondary_Click(object sender, RoutedEventArgs e) => SecondaryRequested?.Invoke(this, EventArgs.Empty);
