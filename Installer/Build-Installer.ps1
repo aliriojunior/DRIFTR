@@ -1,15 +1,13 @@
 [CmdletBinding()]
-param([switch]$OwnerPreview, [switch]$ReleaseCandidate)
+param()
 
+# Builds the public DRIFTR 2.0.0 installer from the payload published with DRIFTR-2.0-win-x64.pubxml.
 $ErrorActionPreference = 'Stop'
-if ($OwnerPreview -and $ReleaseCandidate) { throw 'Choose one installer target.' }
 $projectRoot = Split-Path -Parent $PSScriptRoot
-$definitionName = if ($OwnerPreview) { 'DRIFTR-OwnerPreview.iss' } else { 'DRIFTR.iss' }
-$outputName = if ($OwnerPreview) { 'DRIFTR-OwnerPreview-Setup-2.0.0-preview.2.exe' } elseif ($ReleaseCandidate) { 'DRIFTR-Setup-2.0.0-rc.1.exe' } else { 'DRIFTR-Setup-1.1.0.exe' }
-$definition = Join-Path $PSScriptRoot $definitionName
-$output = Join-Path $projectRoot ('artifacts\installer\' + $outputName)
+$definition = Join-Path $PSScriptRoot 'DRIFTR.iss'
+$output = Join-Path $projectRoot 'artifacts\installer\DRIFTR-Setup-2.0.0.exe'
 
-& (Join-Path $PSScriptRoot 'Test-InstallerDefinition.ps1') -OwnerPreview:$OwnerPreview -ReleaseCandidate:$ReleaseCandidate
+& (Join-Path $PSScriptRoot 'Test-InstallerDefinition.ps1')
 
 $command = Get-Command 'ISCC.exe' -ErrorAction SilentlyContinue
 $candidates = @(
@@ -28,9 +26,7 @@ if (Test-Path -LiteralPath $output) {
     throw "Refusing to overwrite existing installer artifact: $output"
 }
 
-$compilerOptions = @()
-if ($ReleaseCandidate) { $compilerOptions += '/DReleaseCandidate' }
-& $compiler @compilerOptions $definition
+& $compiler $definition
 if ($LASTEXITCODE -ne 0) {
     throw "Inno Setup compilation failed with exit code $LASTEXITCODE."
 }

@@ -1,16 +1,14 @@
 [CmdletBinding()]
-param([switch]$OwnerPreview, [switch]$ReleaseCandidate)
+param()
 
+# Validates the public DRIFTR 2.0.0 payload and installer definition before compilation.
 $ErrorActionPreference = 'Stop'
-if ($OwnerPreview -and $ReleaseCandidate) { throw 'Choose one installer target.' }
 $projectRoot = Split-Path -Parent $PSScriptRoot
-$preview = 'DRIFTR-OwnerPreview'
-$name = if ($OwnerPreview) { $preview } else { 'DRIFTR' }
-$versionExpected = if ($OwnerPreview) { '2.0.0-owner-preview.2' } elseif ($ReleaseCandidate) { '2.0.0-rc.1' } else { '1.1.0' }
-$fileVersion = if ($OwnerPreview -or $ReleaseCandidate) { '2.0.0.0' } else { '1.1.0.0' }
+$versionExpected = '2.0.0'
+$fileVersion = '2.0.0.0'
 $payloadName = "DRIFTR-$versionExpected-win-x64"
-$profileName = if ($ReleaseCandidate) { "DRIFTR-2.0-rc.1-win-x64" } else { "$name-win-x64" }
-$scriptPath = Join-Path $PSScriptRoot "$name.iss"
+$profileName = 'DRIFTR-2.0-win-x64'
+$scriptPath = Join-Path $PSScriptRoot 'DRIFTR.iss'
 $publishProfilePath = Join-Path $projectRoot "Properties\PublishProfiles\$profileName.pubxml"
 $payloadRoot = Join-Path $projectRoot "artifacts\$payloadName"
 
@@ -29,36 +27,23 @@ $profile = Get-Content -LiteralPath $publishProfilePath -Raw
 Assert-True ($profile -match '<Configuration>Release</Configuration>') 'Final publish profile must use Release.'
 Assert-True ($profile -match '<RuntimeIdentifier>win-x64</RuntimeIdentifier>') 'Final publish profile must target win-x64.'
 Assert-True ($profile -match '<SelfContained>true</SelfContained>') 'Final publish profile must be self-contained.'
-Assert-True ($profile -notmatch '(?i)DriftrExperimentalCapacity|DRIFTR_EXPERIMENTAL_CAPACITY') `
-    'Final publish profile must not enable the development-only experimental capacity build.'
+Assert-True ($profile -notmatch '(?i)DriftrExperimentalCapacity|DRIFTR_EXPERIMENTAL_CAPACITY|DriftrOwnerPreview') `
+    'Final publish profile must not enable the experimental capacity or owner preview builds.'
+Assert-True ($profile.Contains('<DriftrPublicRelease>true</DriftrPublicRelease>')) 'Final publish profile must mark the public release build.'
 Assert-True ($profile.Contains('<PublishDir>$(MSBuildProjectDirectory)\artifacts\' + $payloadName + '\</PublishDir>')) `
     'Final publish profile has an unexpected output directory.'
 
 $definition = Get-Content -LiteralPath $scriptPath -Raw
 Assert-True ($definition.Contains('#define MyAppVersion "' + $versionExpected + '"')) 'Installer version does not match.'
+Assert-True ($definition.Contains('#define MyFileVersion "' + $fileVersion + '"')) 'Installer file version does not match.'
 Assert-True ($definition.Contains('#define MyPayloadDir "..\artifacts\' + $payloadName + '"')) 'Installer payload path does not match.'
-if ($OwnerPreview) {
-    Assert-True ($profile.Contains('<DriftrOwnerPreview>true</DriftrOwnerPreview>')) 'Owner preview build marker is missing.'
-    Assert-True ($definition.Contains('AppId={{EBC6477D-D55E-4DA6-863C-C826BBDAF0F7}')) 'Preview must keep its distinct AppId.'
-    Assert-True ($definition.Contains('OutputBaseFilename=DRIFTR-OwnerPreview-Setup-2.0.0-preview.2')) 'Preview output filename is incorrect.'
-    Assert-True ($definition.Contains('DefaultDirName={localappdata}\Programs\DRIFTR-OwnerPreview') -and
-        $definition.Contains("CompareText(Target, ExpandConstant('{localappdata}\Programs\DRIFTR-OwnerPreview'))")) 'Preview installation directory is not enforced.'
-    Assert-True ($definition.Contains('DestName: "{#MyAppExeName}"') -and
-        $definition.Contains('#define MyAppExeName "DRIFTR-OwnerPreview.exe"')) 'Preview binary identity is missing.'
-    Assert-True ($definition -notmatch '(?im)^\s*\[Run\]') 'Preview must never start automatically after installation.'
-    Assert-True ($definition.Contains('InfoBeforeFile=OwnerPreview-ReleaseNotes.txt') -and
-        (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'OwnerPreview-ReleaseNotes.txt') -PathType Leaf)) 'Private release notes are required.'
-} else {
-    Assert-True ($definition.Contains('AppId={{7B167009-F34A-4CAD-829E-47310861AA48}')) 'Stable AppId is missing or changed.'
-    Assert-True ($definition.Contains('OutputBaseFilename=DRIFTR-Setup-{#MyAppVersion}')) 'Installer output filename is incorrect.'
-    if ($ReleaseCandidate) {
-        Assert-True ($profile.Contains('<DriftrReleaseCandidate>true</DriftrReleaseCandidate>') -and $profile -notmatch 'DriftrOwnerPreview') 'The release candidate must use the public build.'
-        Assert-True ($definition.Contains('UsePreviousAppDir=yes') -and $definition.Contains('RestartApplications=no') -and
-            $definition.Contains('function PrepareToInstall') -and $definition.Contains('IsDirectInstallPath(Target)') -and
-            $definition.Contains('Entry.Attributes and $400') -and $definition.Contains("DRIFTR-OwnerPreview.exe")) 'RC upgrade and preview isolation guards are missing.'
-    }
-    Assert-True ($definition -match '(?m)^DefaultDirName=\{localappdata\}\\Programs\\DRIFTR\r?$') 'Default directory is incorrect.'
-}
+Assert-True ($definition.Contains('AppId={{7B167009-F34A-4CAD-829E-47310861AA48}')) 'Stable AppId is missing or changed.'
+Assert-True ($definition.Contains('OutputBaseFilename=DRIFTR-Setup-{#MyAppVersion}')) 'Installer output filename is incorrect.'
+Assert-True ($definition.Contains('UsePreviousAppDir=yes') -and $definition.Contains('RestartApplications=no') -and
+    $definition.Contains('function PrepareToInstall') -and $definition.Contains('IsDirectInstallPath(Target)') -and
+    $definition.Contains('Entry.Attributes and $400') -and $definition.Contains('DRIFTR-OwnerPreview.exe')) 'Upgrade and installation-folder guards are missing.'
+Assert-True ($definition -notmatch '(?m)^#if') 'The installer definition must not contain build-variant conditionals.'
+Assert-True ($definition -match '(?m)^DefaultDirName=\{localappdata\}\\Programs\\DRIFTR\r?$') 'Default directory is incorrect.'
 Assert-True ($definition -match '(?m)^PrivilegesRequired=lowest\r?$') 'Installer is not configured per-user.'
 Assert-True ($definition -notmatch '(?im)^\s*\[(UninstallDelete|InstallDelete|Dirs)\]') 'Installer cannot manage user data.'
 Assert-True ($definition -notmatch '(?i)\\DRIFTR\\Profiles|\\RyVex') 'Installer cannot reference browser or legacy data paths.'
@@ -102,25 +87,22 @@ Assert-True ($productVersion -eq $versionExpected) "Unexpected DRIFTR product ve
 Assert-True ($version.FileVersion -eq $fileVersion) "Unexpected DRIFTR file version: $($version.FileVersion)"
 Assert-True ((Get-Item -LiteralPath $exePath).Length -gt 0) 'DRIFTR.exe is empty.'
 
-if ($OwnerPreview -or $ReleaseCandidate) {
-    $bytes = [System.IO.File]::ReadAllBytes((Join-Path $payloadRoot 'DRIFTR.dll'))
-    $binary = [Text.Encoding]::Unicode.GetString($bytes) + [Text.Encoding]::Unicode.GetString($bytes, 1, $bytes.Length - 1)
-    if ($OwnerPreview) {
-        Assert-True ($binary.Contains('DRIFTR-OwnerPreview')) 'Preview data identity is missing from the payload.'
-        Assert-True ($binary.Contains('license/owner-preview-memory')) 'The official private lease request is missing from the preview.'
-    } else {
-        foreach ($marker in 'license/owner-preview-memory', 'ExperimentalWriteMemoryTarget', 'ExperimentalCapacityFixture') {
-            Assert-True (-not $binary.Contains($marker)) "Private or development entry point appears in the RC payload: $marker"
-        }
-        $metadata = [Text.Encoding]::ASCII.GetString($bytes)
-        Assert-True ($metadata -notmatch 'ExperimentalWriteMemoryTarget|ExperimentalCapacityFixture') 'The RC payload contains private writer or synthetic capacity metadata.'
-    }
-    foreach ($marker in 'DRIFTR_EXPERIMENTAL_CAPACITY', 'DRIFTR_EXPERIMENTAL_MEMORY_TARGETS', 'EXPERIMENTAL ·') {
-        Assert-True (-not $binary.Contains($marker)) "Synthetic entry point appears in the preview payload: $marker"
-    }
+$bytes = [System.IO.File]::ReadAllBytes((Join-Path $payloadRoot 'DRIFTR.dll'))
+$binary = [Text.Encoding]::Unicode.GetString($bytes) + [Text.Encoding]::Unicode.GetString($bytes, 1, $bytes.Length - 1)
+foreach ($marker in 'license/owner-preview-memory', 'ExperimentalWriteMemoryTarget', 'ExperimentalCapacityFixture') {
+    Assert-True (-not $binary.Contains($marker)) "Private or development entry point appears in the payload: $marker"
 }
-Write-Host "PASS: $profileName is Release, self-contained, win-x64, and uses the correct output directory."
+$metadata = [Text.Encoding]::ASCII.GetString($bytes)
+Assert-True ($metadata -notmatch 'ExperimentalWriteMemoryTarget|ExperimentalCapacityFixture') 'The payload contains private writer or synthetic capacity metadata.'
+foreach ($marker in 'DRIFTR_EXPERIMENTAL_CAPACITY', 'DRIFTR_EXPERIMENTAL_MEMORY_TARGETS', 'EXPERIMENTAL ·') {
+    Assert-True (-not $binary.Contains($marker)) "Synthetic entry point appears in the payload: $marker"
+}
+# Only builds without DRIFTR_PUBLIC_RELEASE read these development overrides; their absence proves the public build.
+foreach ($marker in 'DRIFTR_DATA_ROOT', 'DRIFTR_PROBE_URL') {
+    Assert-True (-not $binary.Contains($marker)) "The payload was not built as the public release (found $marker)."
+}
+Write-Host "PASS: $profileName is Release, self-contained, win-x64, public-release, and uses the correct output directory."
 Write-Host "PASS: Payload contains $($payloadFiles.Count) files, including DRIFTR, .NET runtime and WebView2 components."
 Write-Host "PASS: DRIFTR product/file versions are $versionExpected/$fileVersion and no PDB is present."
-Write-Host 'PASS: Payload contains no profile, session or diagnostic data.'
+Write-Host 'PASS: Payload contains no profile, session or diagnostic data, private entry point or development override.'
 Write-Host 'PASS: Installer versions, identity, per-user scope and data-preservation rules are valid.'

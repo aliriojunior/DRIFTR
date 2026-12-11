@@ -12,9 +12,9 @@
     <Company></Company>
     <Copyright></Copyright>
     <Description>Multi-session desktop browser.</Description>
-    <Version>1.1.0</Version>
-    <FileVersion>1.1.0.0</FileVersion>
-    <AssemblyVersion>1.1.0.0</AssemblyVersion>
+    <Version>2.0.0</Version>
+    <FileVersion>2.0.0.0</FileVersion>
+    <AssemblyVersion>2.0.0.0</AssemblyVersion>
     <ApplicationIcon>Assets\driftr.ico</ApplicationIcon>
   </PropertyGroup>
 
@@ -44,17 +44,20 @@
            Text="The owner preview requires Release without the experimental fixture." />
   </Target>
 
-  <PropertyGroup Condition="'$(DriftrReleaseCandidate)' == 'true'">
-    <DefineConstants>$(DefineConstants);DRIFTR_RELEASE_CANDIDATE</DefineConstants>
-    <Version>2.0.0-rc.1</Version>
-    <FileVersion>2.0.0.0</FileVersion>
-    <AssemblyVersion>2.0.0.0</AssemblyVersion>
-    <OutputPath>bin\$(Configuration)-releasecandidate\</OutputPath>
-    <IntermediateOutputPath>obj\$(Configuration)-releasecandidate\</IntermediateOutputPath>
+  <!--
+    The public release build (DRIFTR 2.0.0; 2.0.0-rc.1 before it). Pass it on the command line:
+    dotnet publish PokeQuad.csproj -c Release -p:DriftrPublicRelease=true "-p:PublishProfile=<full path>\DRIFTR-2.0-win-x64.pubxml"
+    A value set only in the publish profile arrives too late for these conditions; the installer validator
+    rejects a payload built without DRIFTR_PUBLIC_RELEASE.
+  -->
+  <PropertyGroup Condition="'$(DriftrPublicRelease)' == 'true'">
+    <DefineConstants>$(DefineConstants);DRIFTR_PUBLIC_RELEASE</DefineConstants>
+    <OutputPath>bin\$(Configuration)-publicrelease\</OutputPath>
+    <IntermediateOutputPath>obj\$(Configuration)-publicrelease\</IntermediateOutputPath>
   </PropertyGroup>
-  <Target Name="ValidateReleaseCandidateBuild" BeforeTargets="PrepareForBuild" Condition="'$(DriftrReleaseCandidate)' == 'true'">
+  <Target Name="ValidatePublicReleaseBuild" BeforeTargets="PrepareForBuild" Condition="'$(DriftrPublicRelease)' == 'true'">
     <Error Condition="'$(Configuration)' != 'Release' Or '$(DriftrExperimentalCapacity)' == 'true' Or '$(DriftrOwnerPreview)' == 'true'"
-           Text="The release candidate requires a public Release build without the owner preview or experimental fixture." />
+           Text="The public release requires a Release build without the owner preview or experimental fixture." />
   </Target>
 
   <ItemGroup>

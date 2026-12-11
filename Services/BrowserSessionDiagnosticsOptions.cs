@@ -7,7 +7,7 @@ public sealed record BrowserSessionDiagnosticsOptions(bool Enabled, int AccountN
 {
     public static BrowserSessionDiagnosticsOptions FromEnvironment()
     {
-        if (AppConfig.IsOwnerPreview || AppConfig.IsReleaseCandidate) return new(false, 0, string.Empty);
+        if (AppConfig.IsOwnerPreview || AppConfig.IsPublicRelease) return new(false, 0, string.Empty);
         bool requested = string.Equals(
             Environment.GetEnvironmentVariable("DRIFTR_SESSION_DIAGNOSTICS")?.Trim(),
             "1",

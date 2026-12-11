@@ -1,8 +1,8 @@
-# DRIFTR 1.1.0
+# DRIFTR 2.0.0
 
 **One Window. Every World.**
 
-DRIFTR is a Windows desktop client for one to four independent, manually controlled browser sessions. The DRIFTR Licensing API provides authentication, device activation, and server-authoritative entitlements. DRIFTR does not automate browser or gameplay activity.
+DRIFTR is a Windows desktop client for multiple independent, manually controlled browser sessions; the number of simultaneous sessions is set by the account plan. The DRIFTR Licensing API provides authentication, device activation, and server-authoritative entitlements. DRIFTR does not automate browser or gameplay activity.
 
 The licensing API defaults to `https://driftr-licensing-api.onrender.com/`. `DRIFTR_LICENSE_API_URL` may select another HTTPS endpoint. Debug builds additionally permit explicit HTTP loopback endpoints such as `http://127.0.0.1:8000`; Release builds reject all insecure HTTP licensing endpoints. No credentials or administrative secrets are embedded in the client.
 
@@ -82,10 +82,10 @@ $env:DRIFTR_LEGACY_DATA_ROOT = 'C:\isolated\RyVex'
 ## Final publish
 
 ```powershell
-dotnet publish -p:PublishProfile=DRIFTR-win-x64
+dotnet publish PokeQuad.csproj -c Release -p:DriftrPublicRelease=true "-p:PublishProfile=$PWD\Properties\PublishProfiles\DRIFTR-2.0-win-x64.pubxml"
 ```
 
-Output: `artifacts\DRIFTR-1.1.0-win-x64\DRIFTR.exe`.
+Output: `artifacts\DRIFTR-2.0.0-win-x64\DRIFTR.exe`. `DriftrPublicRelease` must be passed on the command line: it selects the hardened public build (no diagnostics, no environment overrides), and the build refuses to combine it with private or experimental options.
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Installer\Test-InstallerDefinition.ps1

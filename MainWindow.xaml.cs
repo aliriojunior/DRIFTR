@@ -584,7 +584,7 @@ public partial class MainWindow : Window
 
     internal string? LastStartRejection { get; private set; }
 
-    private static bool IsRuntimeProbe => !AppConfig.IsReleaseCandidate &&
+    private static bool IsRuntimeProbe => !AppConfig.IsPublicRelease &&
         string.Equals(Environment.GetEnvironmentVariable("DRIFTR_RUNTIME_PROBE"), "1", StringComparison.Ordinal);
 
     private void ShowStartRejected(string profileId, SessionStartDecision decision)

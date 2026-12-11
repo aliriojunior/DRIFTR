@@ -23,7 +23,7 @@ public partial class ResourceManagerWindow : Window
     internal ResourceManagerWindow(ResourceManagerModel model)
     {
         InitializeComponent();
-        if (Config.AppConfig.IsReleaseCandidate) OptimizationSectionItem.Visibility = Visibility.Collapsed;
+        if (Config.AppConfig.IsPublicRelease) OptimizationSectionItem.Visibility = Visibility.Collapsed;
         _model = model;
         DataContext = model;
         model.Attach();

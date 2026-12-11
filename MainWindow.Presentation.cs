@@ -300,7 +300,7 @@ public partial class MainWindow
                                  ?? typeof(MainWindow).Assembly.GetName().Version?.ToString() ?? "—";
         public void ResetLayout() => window.ReloadAllButton_Click(window, new RoutedEventArgs());
         public void CheckForUpdates() => window.CheckUpdatesButton_Click(window, new RoutedEventArgs());
-        public void OpenResourceManager() => window.OpenResourceManager(Config.AppConfig.IsReleaseCandidate ? "Overview" : "Modes");
+        public void OpenResourceManager() => window.OpenResourceManager(Config.AppConfig.IsPublicRelease ? "Overview" : "Modes");
         public StartupMode StartupMode => window.StartupSettings.Mode;
         public string? StartupWorkspaceId => window.StartupSettings.WorkspaceId;
         public IReadOnlyList<WorkspaceChoice> StartupWorkspaces => window._savedWorkspaces

@@ -1,13 +1,7 @@
 #define MyAppName "DRIFTR"
-#ifdef ReleaseCandidate
-#define MyAppVersion "2.0.0-rc.1"
+#define MyAppVersion "2.0.0"
 #define MyFileVersion "2.0.0.0"
-#define MyPayloadDir "..\artifacts\DRIFTR-2.0.0-rc.1-win-x64"
-#else
-#define MyAppVersion "1.1.0"
-#define MyFileVersion "1.1.0.0"
-#define MyPayloadDir "..\artifacts\DRIFTR-1.1.0-win-x64"
-#endif
+#define MyPayloadDir "..\artifacts\DRIFTR-2.0.0-win-x64"
 #define MyAppPublisher "DRIFTR"
 #define MyAppExeName "DRIFTR.exe"
 
@@ -62,7 +56,6 @@ Source: "{#MyPayloadDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdi
 Name: "{group}\DRIFTR"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\{#MyAppExeName}"; AppUserModelID: "DRIFTR.Desktop"
 Name: "{autodesktop}\DRIFTR"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\{#MyAppExeName}"; AppUserModelID: "DRIFTR.Desktop"; Tasks: desktopicon
 
-#ifdef ReleaseCandidate
 [Code]
 function IsDirectInstallPath(Path: String): Boolean;
 var
@@ -108,7 +101,3 @@ begin
      FileExists(AddBackslash(WizardDirValue) + 'DRIFTR-OwnerPreview.exe') then
     Result := 'Select the regular DRIFTR installation folder. The Owner Preview uses a separate installation.';
 end;
-#else
-[Run]
-Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,DRIFTR}"; Flags: nowait postinstall skipifsilent
-#endif

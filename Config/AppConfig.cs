@@ -14,13 +14,14 @@ public static class AppConfig
         new($"https://api.github.com/repos/{UpdateOwner}/{UpdateRepository}/releases?per_page=30");
     public static TimeSpan AutomaticUpdateCheckInterval { get; } = TimeSpan.FromHours(24);
 
-#if DRIFTR_RELEASE_CANDIDATE
-    public static bool IsReleaseCandidate => true;
+    // The public release build (2.0.0): no diagnostics, probe or environment overrides.
+#if DRIFTR_PUBLIC_RELEASE
+    public static bool IsPublicRelease => true;
 #else
-    public static bool IsReleaseCandidate => false;
+    public static bool IsPublicRelease => false;
 #endif
 
-#if DRIFTR_OWNER_PREVIEW || DRIFTR_RELEASE_CANDIDATE
+#if DRIFTR_OWNER_PREVIEW || DRIFTR_PUBLIC_RELEASE
 #if DRIFTR_OWNER_PREVIEW
     public static bool IsOwnerPreview => true;
     public static string AppDataDirectory { get; } =
@@ -64,7 +65,7 @@ public static class AppConfig
     public static string GetProfileDirectory(int accountNumber) =>
         Path.Combine(ProfilesDirectory, $"Account{accountNumber}");
 
-#if !DRIFTR_RELEASE_CANDIDATE && !DRIFTR_OWNER_PREVIEW
+#if !DRIFTR_PUBLIC_RELEASE && !DRIFTR_OWNER_PREVIEW
     private static string ResolveAppDataDirectory()
     {
         return ResolveDirectory(

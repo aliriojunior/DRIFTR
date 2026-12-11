@@ -11,7 +11,7 @@ public sealed record MemoryDiagnosticsOptions(bool Enabled, TimeSpan SamplingInt
 
     public static MemoryDiagnosticsOptions FromEnvironment()
     {
-        if (AppConfig.IsOwnerPreview || AppConfig.IsReleaseCandidate) return new(false, TimeSpan.Zero, string.Empty, string.Empty);
+        if (AppConfig.IsOwnerPreview || AppConfig.IsPublicRelease) return new(false, TimeSpan.Zero, string.Empty, string.Empty);
         bool enabled = string.Equals(
             Environment.GetEnvironmentVariable("DRIFTR_MEMORY_DIAGNOSTICS")?.Trim(),
             "1",
