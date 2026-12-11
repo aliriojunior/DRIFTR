@@ -11,8 +11,9 @@ public static class WorkspaceLayoutPolicy
             ? parsed
             : ThreeSessionLayout.ThreeLargeLeft;
 
-    public static IReadOnlyList<PanelPlacement> Solo(int selectedAccount) =>
-        Enumerable.Range(1, 4)
+    /// <summary>One full-workspace panel. positionCount covers grid positions above 4 (ULTRA) so they can be shown alone too.</summary>
+    public static IReadOnlyList<PanelPlacement> Solo(int selectedAccount, int positionCount = 4) =>
+        Enumerable.Range(1, Math.Max(4, positionCount))
             .Select(account => new PanelPlacement(account == selectedAccount, 0, 0, 2, 2))
             .ToArray();
 

@@ -506,6 +506,10 @@ static void TestWorkspaceLayouts()
     IReadOnlyList<PanelPlacement> solo = WorkspaceLayoutPolicy.Solo(3);
     Assert(solo.Count(item => item.Visible) == 1 && solo[2] == new PanelPlacement(true, 0, 0, 2, 2),
         "Solo remains one full-workspace panel.");
+    IReadOnlyList<PanelPlacement> gridSolo = WorkspaceLayoutPolicy.Solo(5, 16);
+    Assert(gridSolo.Count == 16 && gridSolo.Count(item => item.Visible) == 1 && gridSolo[4] == new PanelPlacement(true, 0, 0, 2, 2) &&
+           WorkspaceLayoutPolicy.Solo(5).All(item => !item.Visible) && WorkspaceLayoutPolicy.Solo(3, 16).Take(4).SequenceEqual(solo),
+        "Solo can show a grid position above 4 (ULTRA) alone; positions 1-4 are unchanged.");
 
     IReadOnlyList<PanelPlacement> quad = WorkspaceLayoutPolicy.Quad();
     Assert(quad.SequenceEqual(new[]

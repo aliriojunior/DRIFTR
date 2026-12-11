@@ -1613,11 +1613,15 @@ public partial class MainWindow : Window
         LeaveSessionGrid();
         if (!CanUsePosition(account)) account = 1;
         IReadOnlyList<int> docked = _popOutState.DockedAccounts;
-        if (docked.Count == 0) { ShowDockedLayout(); return; }
-        if (!docked.Contains(account)) account = docked[0];
+        // Pop-outs exist only for positions 1-4; a grid position above 4 is always in the main window and can be shown alone.
+        if (account <= LegacyPositionCount && !docked.Contains(account))
+        {
+            if (docked.Count == 0) { ShowDockedLayout(); return; }
+            account = docked[0];
+        }
         _layout = LayoutMode.Solo;
         SelectAccount(account);
-        ApplyPanelPlacements(WorkspaceLayoutPolicy.Solo(account));
+        ApplyPanelPlacements(WorkspaceLayoutPolicy.Solo(account, _positionCount));
         UpdateHeaderButtons();
     }
 
