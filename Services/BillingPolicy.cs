@@ -24,6 +24,7 @@ public static class BillingPolicy
         return (license.Plan ?? string.Empty).ToUpperInvariant() switch
         {
             "ULTRA_MONTHLY" when license.MaxSessions == 16 => "DRIFTR ULTRA",
+            "ULTRA_ANNUAL" when license.MaxSessions == 16 => "DRIFTR ULTRA",
             "ULTRA_LIFETIME" when license.MaxSessions == 16 => "DRIFTR ULTRA LIFETIME",
             ProMonthly => "DRIFTR PRO · MONTHLY",
             ProAnnual => "DRIFTR PRO · ANNUAL",

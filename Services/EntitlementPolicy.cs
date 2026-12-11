@@ -14,7 +14,9 @@ public static class EntitlementPolicy
         {
             ("PRO" or "PRO_MONTHLY" or "PRO_ANNUAL" or "PRO_LIFETIME", 4) when
                 license.ExpiresAt is null || license.ExpiresAt > now => 4,
-            ("ULTRA_MONTHLY", 16) when officialEndpoint && license.ExpiresAt > now => 16,
+            // ULTRA_ANNUAL (yearly subscription) is accepted with the same rules as ULTRA_MONTHLY. The licensing API
+            // reports it to entitlement version 2 clients as ULTRA_MONTHLY, so DRIFTR 2.0.0 keeps working unchanged.
+            ("ULTRA_MONTHLY" or "ULTRA_ANNUAL", 16) when officialEndpoint && license.ExpiresAt > now => 16,
             ("ULTRA_LIFETIME", 16) when officialEndpoint && license.ExpiresAt is null => 16,
             _ => 1
         };

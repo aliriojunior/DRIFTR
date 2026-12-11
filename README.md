@@ -1,4 +1,4 @@
-# DRIFTR 2.0.0
+# DRIFTR 2.0.1
 
 **One Window. Every World.**
 
@@ -85,7 +85,7 @@ $env:DRIFTR_LEGACY_DATA_ROOT = 'C:\isolated\RyVex'
 dotnet publish PokeQuad.csproj -c Release -p:DriftrPublicRelease=true "-p:PublishProfile=$PWD\Properties\PublishProfiles\DRIFTR-2.0-win-x64.pubxml"
 ```
 
-Output: `artifacts\DRIFTR-2.0.0-win-x64\DRIFTR.exe`. `DriftrPublicRelease` must be passed on the command line: it selects the hardened public build (no diagnostics, no environment overrides), and the build refuses to combine it with private or experimental options.
+Output: `artifacts\DRIFTR-2.0.1-win-x64\DRIFTR.exe`. `DriftrPublicRelease` must be passed on the command line: it selects the hardened public build (no diagnostics, no environment overrides), and the build refuses to combine it with private or experimental options.
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Installer\Test-InstallerDefinition.ps1

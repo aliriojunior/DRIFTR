@@ -80,6 +80,9 @@ public partial class MainWindow : Window
     private readonly Dictionary<int, DetachedBrowserWindow> _detachedWindows = [];
     private readonly Dictionary<int, DetachedWindowSettings> _savedDetachedBounds = [];
     private Button[] _accountButtons = [];
+    // The numbered buttons and Ctrl+1-4 follow the active game group (stable game and profile ids), not global positions.
+    private readonly GroupNavigation _groupNavigation = new();
+    private string? _navigationProfileId;
     private int _selectedAccount = 1;
     private int _duoAccount1 = 1;
     private int _duoAccount2 = 2;
@@ -414,12 +417,7 @@ public partial class MainWindow : Window
 
     private void ConfigureEntitlements()
     {
-        for (int index = 0; index < _accountButtons.Length; index++)
-        {
-            bool allowed = index < _maxSessions;
-            _accountButtons[index].IsEnabled = allowed;
-            _accountButtons[index].Content = allowed ? $"{index + 1}" : $"{index + 1} 🔒";
-        }
+        UpdateNumberedButtons();
         DuoButton.IsEnabled = EntitlementPolicy.CanUseLayout(LayoutMode.Duo, _maxSessions);
         DuoOrientationButton.IsEnabled = DuoButton.IsEnabled;
         QuadButton.IsEnabled = EntitlementPolicy.CanUseLayout(LayoutMode.Quad, _maxSessions);
@@ -715,7 +713,8 @@ public partial class MainWindow : Window
             case SidebarAction.Stop: await StopProfileAsync(id, confirm: true); break;
             case SidebarAction.Retry: await RetryProfileAsync(id); break;
             case SidebarAction.Select: SelectProfile(id); break;
-            case SidebarAction.ShowInPosition: ShowProfileInPosition(id, e.Position); break;
+            case SidebarAction.SelectGame: SelectGameGroup(id); break;
+            case SidebarAction.ShowInPosition: _groupNavigation.SelectProfile(_library, id); ShowProfileInPosition(id, e.Position); break;
             case SidebarAction.MoveToBackground: _workspace.MoveToBackground(id); break;
             case SidebarAction.FavoriteGame: AddPremiumFavorite(new(Workspaces.FavoriteKind.Game, id)); break;
             case SidebarAction.FavoriteAccount: AddPremiumFavorite(new(Workspaces.FavoriteKind.Profile, id)); break;
@@ -857,8 +856,16 @@ public partial class MainWindow : Window
         _sessionServices.Profiles.Remove(profileId);
     }
 
+    /// <summary>Selecting a game group (its sidebar row or rail tile): the numbered buttons now follow it.</summary>
+    private void SelectGameGroup(string gameId)
+    {
+        if (_library.FindGame(gameId) is null) return;
+        if (_groupNavigation.SelectGame(gameId)) UpdateHeaderButtons();
+    }
+
     private void SelectProfile(string profileId)
     {
+        _groupNavigation.SelectProfile(_library, profileId);
         if (_workspace.PositionOf(profileId) is int position)
         {
             RevealPosition(position);
@@ -895,6 +902,7 @@ public partial class MainWindow : Window
             sessions.Counts()));
         RefreshArrangementProjection();
         RefreshCapacityChrome();
+        UpdateNumberedButtons();
     }
 
     private string PlacementOf(string profileId)
@@ -931,8 +939,14 @@ public partial class MainWindow : Window
 
     private void AccountButton_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is not Button { Tag: string value } || !int.TryParse(value, out int account) ||
-            !CanUsePosition(account)) return;
+        if (sender is not Button { Tag: string value } || !int.TryParse(value, out int number)) return;
+        if (NumberedTarget(number) is not { IsEnabled: true } target) return;
+        if (target.Position is not int account)
+        {
+            // A background session of the active group: shown in the selected position (nothing restarts).
+            ShowProfileInPosition(target.ProfileId!, _selectedAccount);
+            return;
+        }
         if (_detachedWindows.TryGetValue(account, out DetachedBrowserWindow? detached))
         {
             if (detached.WindowState == WindowState.Minimized) detached.WindowState = WindowState.Normal;
@@ -941,6 +955,19 @@ public partial class MainWindow : Window
         }
         SelectPositionInLayout(account);
     }
+
+    /// <summary>Numbered button or Ctrl+N (1-4) in the active game group.</summary>
+    private GroupNavigationTarget? NumberedTarget(int number) =>
+        number is >= 1 and <= GroupNavigation.ButtonCount ? NumberedTargets()[number - 1] : null;
+
+    private IReadOnlyList<GroupNavigationTarget> NumberedTargets() =>
+        _groupNavigation.Targets(
+            _library,
+            CanUsePosition(_selectedAccount) ? PanelAt(_selectedAccount)?.ProfileId : null,
+            _workspace.PositionOf,
+            id => _sessionServices.Sessions.GetStatus(id) == ProfileSessionStatus.Running,
+            CanUsePosition,
+            Math.Min(_maxSessions, GroupNavigation.ButtonCount));
 
     private void SoloButton_Click(object sender, RoutedEventArgs e) => ShowSolo(_selectedAccount);
     private void DuoButton_Click(object sender, RoutedEventArgs e) { if (DuoButton.IsEnabled) ShowDuo(); }
@@ -1032,7 +1059,7 @@ public partial class MainWindow : Window
 
     private void Panel_Activated(object? sender, EventArgs e)
     {
-        if (PositionOfPanel(sender) is int position && CanUsePosition(position)) SelectAccount(position);
+        if (PositionOfPanel(sender) is int position && CanUsePosition(position)) SelectAccount(position, userSelection: true);
     }
 
     private void Panel_MaximizeRequested(object? sender, EventArgs e)
@@ -1133,12 +1160,18 @@ public partial class MainWindow : Window
 
     private void Panel_ShortcutRequested(object? sender, BrowserShortcutEventArgs e) => e.Handled = HandleShortcut(e.Key, e.Modifiers);
 
-    private void SelectAccount(int account)
+    private void SelectAccount(int account, bool userSelection = false)
     {
         if (!CanUsePosition(account)) return;
         bool changed = _selectedAccount != account;
         _selectedAccount = account;
         BrowserPanel? selected = PanelAt(account);
+        // Selecting an account makes its game group active. Layout refreshes re-select the same account; they
+        // must not undo a group the user chose in the sidebar, so only a real change (or a click) moves it.
+        string? profileId = selected?.ProfileId;
+        if (userSelection || changed || profileId != _navigationProfileId)
+            _groupNavigation.SelectProfile(_library, profileId);
+        _navigationProfileId = profileId;
         foreach (BrowserPanel panel in _panelsByProfile.Values) panel.IsSelected = ReferenceEquals(panel, selected);
         UpdateHeaderButtons();
         if (changed) QueueRefresh();
@@ -2045,18 +2078,7 @@ public partial class MainWindow : Window
 
     private void UpdateHeaderButtons()
     {
-        for (int index = 0; index < _accountButtons.Length; index++)
-        {
-            int position = index + 1;
-            Ui.SetIsActive(_accountButtons[index], position == _selectedAccount);
-            string tip = !CanUsePosition(position)
-                ? UiText.Instance.Format("top.position.locked", position)
-                : PanelAt(position) is { } panel
-                    ? UiText.Instance.Format("top.position.account", position, panel.AccountName)
-                    : UiText.Instance.Format("top.position.empty", position);
-            _accountButtons[index].ToolTip = tip;
-            AutomationProperties.SetName(_accountButtons[index], tip);
-        }
+        UpdateNumberedButtons();
         Ui.SetIsActive(SoloButton, _layout == LayoutMode.Solo);
         Ui.SetIsActive(DuoButton, _layout == LayoutMode.Duo);
         Ui.SetIsActive(DuoOrientationButton, false);
@@ -2067,6 +2089,34 @@ public partial class MainWindow : Window
                                          CanUsePosition(_selectedAccount);
         UpdateLayoutControlVisibility();
         RefreshCapacityChrome();
+    }
+
+    /// <summary>Numbered buttons: enabled, highlighted and described for the active game group.</summary>
+    private void UpdateNumberedButtons()
+    {
+        if (_accountButtons.Length == 0 || _library is null || _workspace is null) return;
+        IReadOnlyList<GroupNavigationTarget> targets = NumberedTargets();
+        string group = targets[0].GameId is string gameId && _library.FindGame(gameId) is { } game ? game.DisplayName : string.Empty;
+        for (int index = 0; index < _accountButtons.Length && index < targets.Count; index++)
+        {
+            GroupNavigationTarget target = targets[index];
+            Button button = _accountButtons[index];
+            bool locked = target.Availability == GroupNavigationAvailability.Locked;
+            button.IsEnabled = target.IsEnabled;
+            button.Content = locked ? $"{target.Number} 🔒" : $"{target.Number}";
+            Ui.SetIsActive(button, target.IsSelected);
+            string tip = target.Availability switch
+            {
+                GroupNavigationAvailability.Locked => UiText.Instance.Format("top.position.locked", target.Number),
+                GroupNavigationAvailability.NoAccount => UiText.Instance.Format("top.group.none", target.Number, group),
+                GroupNavigationAvailability.NotRunning => UiText.Instance.Format("top.group.notRunning", target.Number, group, target.DisplayName ?? string.Empty),
+                GroupNavigationAvailability.Background => UiText.Instance.Format("top.group.background", target.Number, group, target.DisplayName ?? string.Empty),
+                _ => UiText.Instance.Format("top.group.account", target.Number, group, target.DisplayName ?? string.Empty),
+            };
+            button.ToolTip = tip;
+            ToolTipService.SetShowOnDisabled(button, true);
+            AutomationProperties.SetName(button, tip);
+        }
     }
 
     private void ToggleToolbars() { _toolbarVisible = !_toolbarVisible; ApplyToolbarVisibility(); }
@@ -2109,8 +2159,14 @@ public partial class MainWindow : Window
         {
             if (modifiers == ModifierKeys.Control)
             {
-                int? account = key switch { Key.D1 or Key.NumPad1 => 1, Key.D2 or Key.NumPad2 => 2, Key.D3 or Key.NumPad3 => 3, Key.D4 or Key.NumPad4 => 4, _ => null };
-                if (account.HasValue && CanUsePosition(account.Value)) { ShowSolo(account.Value); return true; }
+                int? number = key switch { Key.D1 or Key.NumPad1 => 1, Key.D2 or Key.NumPad2 => 2, Key.D3 or Key.NumPad3 => 3, Key.D4 or Key.NumPad4 => 4, _ => null };
+                if (number.HasValue && NumberedTarget(number.Value) is { IsEnabled: true } target)
+                {
+                    if (target.Position is int position) { ShowSolo(position); return true; }
+                    ShowProfileInPosition(target.ProfileId!, _selectedAccount);
+                    ShowSolo(_selectedAccount);
+                    return true;
+                }
                 if (key == Key.S) { ShowSolo(_selectedAccount); return true; }
                 if (key == Key.D && DuoButton.IsEnabled) { ShowDuo(); return true; }
                 if (key == Key.Q && QuadButton.IsEnabled) { ShowQuad(); return true; }

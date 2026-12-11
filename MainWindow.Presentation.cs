@@ -172,6 +172,7 @@ public partial class MainWindow
 
     private void Sidebar_GameTileClicked(object? sender, string gameId)
     {
+        SelectGameGroup(gameId);
         if (!_sidebarModel.IsExpanded(gameId)) _sidebarModel.SetExpanded(gameId, true);
         SetSidebarMode(SidebarMode.Expanded);
         RefreshSidebar();

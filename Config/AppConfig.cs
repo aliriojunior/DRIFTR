@@ -14,7 +14,7 @@ public static class AppConfig
         new($"https://api.github.com/repos/{UpdateOwner}/{UpdateRepository}/releases?per_page=30");
     public static TimeSpan AutomaticUpdateCheckInterval { get; } = TimeSpan.FromHours(24);
 
-    // The public release build (2.0.0): no diagnostics, probe or environment overrides.
+    // The public release build (2.0.1): no diagnostics, probe or environment overrides.
 #if DRIFTR_PUBLIC_RELEASE
     public static bool IsPublicRelease => true;
 #else

@@ -83,17 +83,24 @@ static class CapacityTests
             (owner with { Plan = "PRO_MONTHLY", MaxSessions = 4 }, 4),
             (owner with { Plan = "PRO_ANNUAL", MaxSessions = 4 }, 4),
             (owner with { Plan = "PRO_LIFETIME", MaxSessions = 4 }, 4),
-            (owner, 16), (monthly, 16)
+            (owner, 16), (monthly, 16), (monthly with { Plan = "ULTRA_ANNUAL", ExpiresAt = now.AddDays(365) }, 16)
         })
             Check(EntitlementPolicy.AuthenticatedMaxSessions(license, true, now) == limit,
                 $"The authenticated {license.Plan} entitlement allows {limit} sessions.");
         foreach (LicenseValidationResponse forged in new[] {
             owner with { Plan = "PRO_MONTHLY" }, owner with { Plan = "unrecognized" }, owner with { MaxSessions = 17 },
             owner with { Valid = false }, owner with { DeviceAuthorized = false }, owner with { Status = "REVOKED" },
-            owner with { ExpiresAt = now.AddDays(1) }, monthly with { ExpiresAt = now }, monthly with { ExpiresAt = null }
+            owner with { ExpiresAt = now.AddDays(1) }, monthly with { ExpiresAt = now }, monthly with { ExpiresAt = null },
+            monthly with { Plan = "ULTRA_ANNUAL", ExpiresAt = now }, monthly with { Plan = "ULTRA_ANNUAL", ExpiresAt = null },
+            monthly with { Plan = "ULTRA_ANNUAL", MaxSessions = 4 }, monthly with { Plan = "ULTRA_ANNUAL", MaxDevices = 2 }
         })
             Check(EntitlementPolicy.AuthenticatedMaxSessions(forged, true, now) == 1,
                 "A malformed, expired, revoked or device-unauthorized ULTRA response fails closed.");
+        Check(EntitlementPolicy.AuthenticatedMaxSessions(monthly with { Plan = "ULTRA_ANNUAL" }, false, now) == 1,
+            "ULTRA_ANNUAL from a non-authoritative endpoint cannot raise capacity.");
+        Check(BillingPolicy.GetPlanLabel(monthly with { Plan = "ULTRA_ANNUAL" }) == "DRIFTR ULTRA" &&
+              BillingPolicy.GetPlanLabel(monthly) == "DRIFTR ULTRA",
+            "ULTRA monthly, annual and prepaid entitlements show the same DRIFTR ULTRA label.");
         Check(EntitlementPolicy.AuthenticatedMaxSessions(owner, false, now) == 1,
             "ULTRA from a non-authoritative endpoint cannot raise capacity.");
         SessionCapacity authenticated = SessionCapacity.FromAuthenticatedLicense(owner, true);

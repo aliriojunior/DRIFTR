@@ -29,6 +29,8 @@ public enum SidebarAction
     ShowInPosition,
     MoveToBackground,
     ToggleGame,
+    /// <summary>The user selected a game group (or a stopped account of it): the numbered buttons follow that group.</summary>
+    SelectGame,
     FavoriteGame,
     FavoriteAccount
 }
@@ -298,7 +300,16 @@ public partial class SidebarView : UserControl
         // Single click on a running account shows it; selecting a stopped account only highlights it.
         if (Mouse.LeftButton == MouseButtonState.Pressed && RowsList.SelectedItem is SidebarAccountRow account &&
             account.State is SidebarSessionState.Running or SidebarSessionState.Background)
+        {
             Raise(SidebarAction.Select, account.ProfileId);
+            return;
+        }
+        // A user selection (click or keyboard) of a game row, or of a stopped account, makes that game group active
+        // for the numbered buttons. Programmatic selection (refreshes) changes nothing.
+        bool user = Mouse.LeftButton == MouseButtonState.Pressed || RowsList.IsKeyboardFocusWithin;
+        if (!user) return;
+        if (RowsList.SelectedItem is SidebarGameRow game) Raise(SidebarAction.SelectGame, game.GameId);
+        else if (RowsList.SelectedItem is SidebarAccountRow stopped) Raise(SidebarAction.SelectGame, stopped.GameId);
     }
 }
 
