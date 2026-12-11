@@ -5,7 +5,7 @@ what it does and does not prove, and the release owner's signing workflow.
 
 ## What the user sees
 
-- DRIFTR checks GitHub for a newer stable release at startup (as 2.0.1 and later always did), and on demand from
+- DRIFTR checks GitHub for a newer stable release at startup (as earlier 2.x versions did), and on demand from
   **Settings → Check for updates**.
 - The update window shows the installed and available versions, the download size and the release notes (English or
   Portuguese, following the app language). Actions: **Download and install**, **Remind me later** (24 hours), and
