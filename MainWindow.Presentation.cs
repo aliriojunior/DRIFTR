@@ -276,6 +276,15 @@ public partial class MainWindow
         return saved;
     }
 
+    /// <summary>Settings saves only the mode (after its own confirmation); an open Resource Manager follows.</summary>
+    private bool SaveResourceControlsFromSettings(Resources.Policy.PolicyMode mode)
+    {
+        Resources.Policy.ResourceControlPreferences next = _uiSettings.ResourceControls with { Mode = mode };
+        bool saved = SaveResourceControls(next);
+        if (saved) _resourceManagerWindow?.ReloadResourceControls(next);
+        return saved;
+    }
+
     /// <summary>Probe evidence: open Resource Manager windows of this application and the monitor's handler counts.</summary>
     internal int ResourceManagerWindowCountForProbe => Application.Current.Windows.OfType<ResourceManagerWindow>().Count();
     internal (int Sampled, int Ticked) ResourceSubscribersForProbe => _resourceMonitor?.SubscriberCounts ?? (0, 0);
@@ -302,6 +311,9 @@ public partial class MainWindow
         public void ResetLayout() => window.ReloadAllButton_Click(window, new RoutedEventArgs());
         public void CheckForUpdates() => window.CheckUpdatesButton_Click(window, new RoutedEventArgs());
         public void OpenResourceManager() => window.OpenResourceManager(Config.AppConfig.IsPublicRelease ? "Overview" : "Modes");
+        public Resources.Policy.PolicyMode? MemoryMode => window._resourcePolicy is null ? null : window._uiSettings.ResourceControls.Mode;
+        public string MemoryStatus => ResourceControlsModel.StatusText(window._resourcePolicy, window._resourcePolicy?.ActualView, UiText.Instance);
+        public bool SetMemoryMode(Resources.Policy.PolicyMode mode) => window.SaveResourceControlsFromSettings(mode);
         public StartupMode StartupMode => window.StartupSettings.Mode;
         public string? StartupWorkspaceId => window.StartupSettings.WorkspaceId;
         public IReadOnlyList<WorkspaceChoice> StartupWorkspaces => window._savedWorkspaces
@@ -440,6 +452,11 @@ public interface ISettingsHost
     void ResetLayout();
     void CheckForUpdates();
     void OpenResourceManager();
+    /// <summary>The saved memory optimization mode, or null when optimization settings are unavailable in this run.</summary>
+    Resources.Policy.PolicyMode? MemoryMode { get; }
+    string MemoryStatus { get; }
+    /// <summary>Saves a mode the user already confirmed (Balanced, Conservative) or chose (Performance).</summary>
+    bool SetMemoryMode(Resources.Policy.PolicyMode mode);
     StartupMode StartupMode { get; }
     string? StartupWorkspaceId { get; }
     IReadOnlyList<WorkspaceChoice> StartupWorkspaces { get; }

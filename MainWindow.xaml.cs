@@ -1895,6 +1895,10 @@ public partial class MainWindow : Window
             _resourcePolicy.Start();
 #if DRIFTR_OWNER_PREVIEW
             StartOwnerPreviewMemory(_resourcePolicy);
+#elif !DRIFTR_EXPERIMENTAL_CAPACITY
+            // DRIFTR 2.1: every plan. Inert until the user confirms Balanced or Conservative (Performance is the default).
+            // The experimental capacity build leaves arming to its isolated probes.
+            StartMemoryOptimization(_resourcePolicy);
 #endif
         }
         catch (Exception)

@@ -1,11 +1,11 @@
 [CmdletBinding()]
 param()
 
-# Validates the public DRIFTR 2.0.1 payload and installer definition before compilation.
+# Validates the public DRIFTR 2.1.0 payload and installer definition before compilation.
 $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path -Parent $PSScriptRoot
-$versionExpected = '2.0.1'
-$fileVersion = '2.0.1.0'
+$versionExpected = '2.1.0'
+$fileVersion = '2.1.0.0'
 $payloadName = "DRIFTR-$versionExpected-win-x64"
 $profileName = 'DRIFTR-2.0-win-x64'
 $scriptPath = Join-Path $PSScriptRoot 'DRIFTR.iss'
@@ -89,12 +89,17 @@ Assert-True ((Get-Item -LiteralPath $exePath).Length -gt 0) 'DRIFTR.exe is empty
 
 $bytes = [System.IO.File]::ReadAllBytes((Join-Path $payloadRoot 'DRIFTR.dll'))
 $binary = [Text.Encoding]::Unicode.GetString($bytes) + [Text.Encoding]::Unicode.GetString($bytes, 1, $bytes.Length - 1)
-foreach ($marker in 'license/owner-preview-memory', 'ExperimentalWriteMemoryTarget', 'ExperimentalCapacityFixture') {
+foreach ($marker in 'license/owner-preview-memory', 'ExperimentalCapacityFixture') {
     Assert-True (-not $binary.Contains($marker)) "Private or development entry point appears in the payload: $marker"
 }
 $metadata = [Text.Encoding]::ASCII.GetString($bytes)
-Assert-True ($metadata -notmatch 'ExperimentalWriteMemoryTarget|ExperimentalCapacityFixture') 'The payload contains private writer or synthetic capacity metadata.'
-foreach ($marker in 'DRIFTR_EXPERIMENTAL_CAPACITY', 'DRIFTR_EXPERIMENTAL_MEMORY_TARGETS', 'EXPERIMENTAL ·') {
+# DRIFTR 2.1: the public memory-target writer and its profile-tree authorization ship; the owner preview's lease-based
+# authorization, the synthetic probe authorization and the probe arming entry point never do.
+Assert-True ($metadata -notmatch 'ExperimentalWriteMemoryTarget|ExperimentalCapacityFixture|OwnerPreviewMemoryAuthorization|OwnerPreviewLease|ArmOwnerPreviewAdapter|ExperimentalMemoryTargets|ArmExperimentalMemoryTargetsForProbe') `
+    'The payload contains private authorization, private writer or synthetic capacity metadata.'
+Assert-True ($metadata.Contains('ProfileTreeMemoryAuthorization') -and $metadata.Contains('ArmMemoryOptimization') -and $metadata.Contains('WriteMemoryTarget')) `
+    'The payload lacks the public memory optimization (profile-tree authorization, arming or writer).'
+foreach ($marker in 'DRIFTR_EXPERIMENTAL_CAPACITY', 'DRIFTR_EXPERIMENTAL_MEMORY_TARGETS', 'synthetic-adapter-v1', 'EXPERIMENTAL ·') {
     Assert-True (-not $binary.Contains($marker)) "Synthetic entry point appears in the payload: $marker"
 }
 # Only builds without DRIFTR_PUBLIC_RELEASE read these development overrides; their absence proves the public build.
@@ -105,4 +110,5 @@ Write-Host "PASS: $profileName is Release, self-contained, win-x64, public-relea
 Write-Host "PASS: Payload contains $($payloadFiles.Count) files, including DRIFTR, .NET runtime and WebView2 components."
 Write-Host "PASS: DRIFTR product/file versions are $versionExpected/$fileVersion and no PDB is present."
 Write-Host 'PASS: Payload contains no profile, session or diagnostic data, private entry point or development override.'
+Write-Host 'PASS: Payload contains the public memory optimization and no private or synthetic authorization.'
 Write-Host 'PASS: Installer versions, identity, per-user scope and data-preservation rules are valid.'

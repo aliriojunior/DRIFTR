@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using PokeQuad.Presentation;
+using PokeQuad.Resources.Policy;
 using PokeQuad.Workspaces;
 
 namespace PokeQuad;
@@ -65,6 +66,7 @@ public partial class SettingsWindow : Window
             StartupWorkspaceChoice.ItemsSource = _host.StartupWorkspaces;
             StartupWorkspaceChoice.SelectedValue = _host.StartupWorkspaceId;
             RetryStartupButton.IsEnabled = _host.CanRetryStartup;
+            SyncMemoryMode();
             UpdateStartupPicker();
         }
         finally
@@ -146,6 +148,27 @@ public partial class SettingsWindow : Window
     {
         if (_syncing) return;
         _host.SetToolbarsVisible(ToolbarsSwitch.IsChecked == true);
+    }
+
+    private void SyncMemoryMode()
+    {
+        PolicyMode? mode = _host.MemoryMode;
+        MemoryModeChoices.IsEnabled = mode is not null;
+        MemoryPerformanceChoice.IsChecked = mode == PolicyMode.Performance;
+        MemoryBalancedChoice.IsChecked = mode == PolicyMode.Balanced;
+        MemoryConservativeChoice.IsChecked = mode == PolicyMode.Conservative;
+        MemoryStatusText.Text = mode is null ? UiText.Instance["settings.memory.unavailable"] : _host.MemoryStatus;
+    }
+
+    /// <summary>Balanced and Conservative are saved only after the user confirms them; declining keeps the saved mode.</summary>
+    private void MemoryMode_Click(object sender, RoutedEventArgs e)
+    {
+        if (_syncing || sender is not RadioButton { Tag: string tag } || !Enum.TryParse(tag, out PolicyMode mode) ||
+            _host.MemoryMode is not PolicyMode current) return;
+        if (mode != current && MemoryOptimizationConsent.Confirm(this, current, mode)) _host.SetMemoryMode(mode);
+        _syncing = true;
+        try { SyncMemoryMode(); }
+        finally { _syncing = false; }
     }
 
     private void ResetLayout_Click(object sender, RoutedEventArgs e) => _host.ResetLayout();

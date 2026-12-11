@@ -245,6 +245,42 @@
 
                 <StackPanel x:Name="ResourcesSection" Visibility="Collapsed">
                     <TextBlock Text="{p:T settings.resources}" Style="{StaticResource Text.Title}" Margin="0,0,0,14"/>
+                    <!-- DRIFTR 2.1: memory optimization opt-in (every plan). Balanced and Conservative ask for confirmation. -->
+                    <Border Style="{StaticResource Card}" AutomationProperties.AutomationId="SettingsMemoryOptimization">
+                        <StackPanel>
+                            <TextBlock Text="{p:T settings.memory}" Style="{StaticResource CardTitle}"/>
+                            <TextBlock Text="{p:T settings.memory.body}" Style="{StaticResource Hint}" Margin="0,0,0,6"/>
+                            <StackPanel x:Name="MemoryModeChoices">
+                                <RadioButton x:Name="MemoryPerformanceChoice" Style="{StaticResource Choice}" GroupName="MemoryMode" Tag="Performance"
+                                             Click="MemoryMode_Click" AutomationProperties.AutomationId="SettingsModePerformance"
+                                             AutomationProperties.Name="{p:T controls.Performance}" AutomationProperties.HelpText="{p:T controls.Performance.help}">
+                                    <StackPanel>
+                                        <TextBlock Text="{p:T controls.Performance}" FontWeight="SemiBold"/>
+                                        <TextBlock Text="{p:T controls.Performance.help}" Style="{StaticResource Hint}" Margin="0,2,0,0"/>
+                                    </StackPanel>
+                                </RadioButton>
+                                <RadioButton x:Name="MemoryBalancedChoice" Style="{StaticResource Choice}" GroupName="MemoryMode" Tag="Balanced"
+                                             Click="MemoryMode_Click" AutomationProperties.AutomationId="SettingsModeBalanced"
+                                             AutomationProperties.Name="{p:T controls.Balanced}" AutomationProperties.HelpText="{p:T controls.Balanced.help}">
+                                    <StackPanel>
+                                        <TextBlock Text="{p:T controls.Balanced}" FontWeight="SemiBold"/>
+                                        <TextBlock Text="{p:T controls.Balanced.help}" Style="{StaticResource Hint}" Margin="0,2,0,0"/>
+                                    </StackPanel>
+                                </RadioButton>
+                                <RadioButton x:Name="MemoryConservativeChoice" Style="{StaticResource Choice}" GroupName="MemoryMode" Tag="Conservative"
+                                             Click="MemoryMode_Click" AutomationProperties.AutomationId="SettingsModeConservative"
+                                             AutomationProperties.Name="{p:T controls.Conservative}" AutomationProperties.HelpText="{p:T controls.Conservative.help}">
+                                    <StackPanel>
+                                        <TextBlock Text="{p:T controls.Conservative}" FontWeight="SemiBold"/>
+                                        <TextBlock Text="{p:T controls.Conservative.help}" Style="{StaticResource Hint}" Margin="0,2,0,0"/>
+                                    </StackPanel>
+                                </RadioButton>
+                            </StackPanel>
+                            <TextBlock x:Name="MemoryStatusText" Style="{StaticResource Text.Secondary}" TextWrapping="Wrap" Margin="0,8,0,0"
+                                       AutomationProperties.AutomationId="SettingsMemoryStatus" AutomationProperties.LiveSetting="Polite"/>
+                            <TextBlock Text="{p:T controls.memory.note}" Style="{StaticResource Hint}"/>
+                        </StackPanel>
+                    </Border>
                     <Border Style="{StaticResource Card}">
                         <StackPanel>
                             <TextBlock Text="{p:T settings.resources.body}" Style="{StaticResource Text.Secondary}" TextWrapping="Wrap"/>

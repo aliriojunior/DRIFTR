@@ -67,6 +67,16 @@ public sealed class ResourceControlsModel : ResourceItemBase
         return saved;
     }
 
+    /// <summary>Adopts preferences saved elsewhere (Settings). Only valid values are taken.</summary>
+    internal void Reload(ResourceControlPreferences value)
+    {
+        if (!value.IsValid) return;
+        _preferences = value;
+        ErrorKey(null);
+        Raise(nameof(Preferences));
+        Raise(nameof(CanDisable));
+    }
+
     internal void ErrorKeyForLanguageChange() => Raise(nameof(Error));
 
     internal void ErrorKey(string? key)
@@ -84,8 +94,7 @@ public sealed class ResourceControlsModel : ResourceItemBase
         string effective = disabled ? "controls.disabled" : actual is { LockedOut: true } ? "controls.locked"
             : actual is { ApiUnsupported: true } ? "controls.unsupported"
             : active ? $"controls.{actual!.Mode}" : "controls.inactive";
-        string availability = _policy?.IsEmergencyLatched == true ? "controls.reopen"
-            : OwnerPreview ? OwnerPreviewAvailability() : actual is null ? "controls.production" : "controls.synthetic";
+        string? availability = _policy?.IsEmergencyLatched == true ? "controls.reopen" : OwnerPreview ? OwnerPreviewAvailability() : null;
         TimeSpan maxAge = _policy?.Parameters.ObservationMaxAge ?? ResourcePolicyParameters.Default.ObservationMaxAge;
         long? ram = PolicyObservations.MeasuredApplicationRam(sample, now, maxAge);
         long? target = Preferences.BudgetBytes;
@@ -111,7 +120,7 @@ public sealed class ResourceControlsModel : ResourceItemBase
         (int running, int visible, int background) = _policy?.SessionCounts() ??
             (sample?.Sessions.Running ?? 0, sample?.Sessions.Visible ?? 0, sample?.Sessions.Background ?? 0);
         PhysicalPressureLevel pressure = _policy?.PhysicalPressure ?? PhysicalPressureLevel.Unknown;
-        string availabilityText = text[availability];
+        string availabilityText = availability is null ? StatusText(_policy, actual, text) : text[availability];
 #if DRIFTR_OWNER_PREVIEW
         if (_policy?.OwnerPreviewInactivity is { } loss)
             availabilityText += " " + text.Format("controls.owner.lastInactive",
@@ -138,6 +147,53 @@ public sealed class ResourceControlsModel : ResourceItemBase
 #endif
         return "controls.owner.unavailable";
     }
+
+    /// <summary>
+    /// DRIFTR 2.1: what memory optimization is doing now, or the main reason it is not lowering anything. Shown in the
+    /// Resource Manager and in Settings. Never a savings figure.
+    /// </summary>
+    internal static string StatusText(ResourcePolicyService? policy, PolicyEngineView? actual, UiText text)
+    {
+        string key = StatusKey(policy, actual, out int optimized);
+        return key == "controls.reason.active" ? text.Format(optimized == 1 ? "controls.reason.active.one" : key, optimized) : text[key];
+    }
+
+    internal static string StatusKey(ResourcePolicyService? policy, PolicyEngineView? actual, out int optimized)
+    {
+        optimized = 0;
+        if (policy is null || actual is null) return "controls.reason.unavailable";
+        if (policy.Preferences.Disabled || policy.IsEmergencyLatched || actual.Disabled) return "controls.reason.emergency";
+        if (actual.ShutDown) return "controls.reason.unavailable";
+        if (actual.Mode == PolicyMode.Performance) return "controls.reason.performance";
+        if (actual.ApiUnsupported) return "controls.reason.unsupported";
+        if (actual.LockedOut) return "controls.reason.lockout";
+        optimized = actual.Sessions.Count(item => item.ConfirmedBy == TargetConfirmation.Applied && item.Confirmed == MemoryTarget.Low);
+        if (optimized > 0) return "controls.reason.active";
+        SessionPolicyView[] background = actual.Sessions.Where(item => item.State == SessionState.Running &&
+            item.Presence == SessionPresence.Background && !item.PoppedOut).ToArray();
+        if (background.Length == 0)
+            return actual.Sessions.Any(item => item.State == SessionState.Running) ? "controls.reason.allVisible" : "controls.reason.noSessions";
+        PolicyReason[] reasons = background.Select(item => item.Reason).ToArray();
+        foreach ((PolicyReason reason, string reasonKey) in ReasonPriority)
+            if (reasons.Contains(reason)) return reasonKey;
+        return "controls.reason.waiting";
+    }
+
+    // The first reason present among background sessions explains the state; failures first, then what the mode waits for.
+    private static readonly (PolicyReason Reason, string Key)[] ReasonPriority =
+    [
+        (PolicyReason.RestoreUnresolved, "controls.reason.restore"),
+        (PolicyReason.SessionFailureLimit, "controls.reason.sessionFailures"),
+        (PolicyReason.PressureUnknown, "controls.reason.pressureUnknown"),
+        (PolicyReason.IdentityUnverified, "controls.reason.identity"),
+        (PolicyReason.CommitOnlyPressure, "controls.reason.commitOnly"),
+        (PolicyReason.PressureNotSustained, "controls.reason.noPressure"),
+        (PolicyReason.ModeRuleNoLongerHolds, "controls.reason.noPressure"),
+        (PolicyReason.PressureRecovered, "controls.reason.noPressure"),
+        (PolicyReason.BudgetRecovered, "controls.reason.noPressure"),
+        (PolicyReason.DwellPending, "controls.reason.dwell"),
+        (PolicyReason.Suspended, "controls.reason.suspended"),
+    ];
 
     internal static MemoryBudgetStatus StatusFor(long? ram, long? target, bool active, PolicyMode? mode,
         bool canOptimizeMore, int optimized, int pending)

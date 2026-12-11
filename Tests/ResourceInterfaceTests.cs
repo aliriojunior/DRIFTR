@@ -1257,7 +1257,7 @@ internal static class ResourceInterfaceTests
                 UiText.Instance.Language = language;
                 var (lab, identities, _) = Fleet();
                 lab.At = DateTimeOffset.UtcNow;
-                var preferences = new PokeQuad.Resources.Policy.ResourceControlPreferences(1, PokeQuad.Resources.Policy.PolicyMode.Balanced,
+                var preferences = new PokeQuad.Resources.Policy.ResourceControlPreferences(PokeQuad.Resources.Policy.ResourceControlPreferences.CurrentVersion, PokeQuad.Resources.Policy.PolicyMode.Balanced,
                     PokeQuad.Resources.Policy.MemoryBudgetKind.Custom, 0.75m, false);
                 var feed = new ResourcePolicyTests.FakeFeed();
                 var sessions = new ResourcePolicyTests.FakeSessions();

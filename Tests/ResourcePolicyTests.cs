@@ -1425,14 +1425,9 @@ internal static class ResourcePolicyTests
     {
         Assembly product = typeof(PolicyEngine).Assembly;
         Type[] sinks = product.GetTypes().Where(type => typeof(IPolicyCommandSink).IsAssignableFrom(type) && type is { IsInterface: false, IsAbstract: false }).ToArray();
-#if DRIFTR_EXPERIMENTAL_CAPACITY
-        // Phase 5E.2: the experimental build adds exactly one more sink, the isolated memory-target adapter.
+        // DRIFTR 2.1: every build has exactly two sinks, the shadow sink and the memory-target adapter (opt-in, Balanced/Conservative).
         Check(sinks.Length == 2 && sinks.Contains(typeof(ShadowPolicySink)) && sinks.Any(type => type.Name == "MemoryTargetAdapter"),
-            "Experimental build: two command sinks, ShadowPolicySink and the isolated memory-target adapter (Phase 5E.2).");
-#else
-        Check(sinks.Length == 1 && sinks[0] == typeof(ShadowPolicySink),
-            "The product contains exactly one command sink, ShadowPolicySink: no memory-target adapter exists in a production build.");
-#endif
+            "Two command sinks exist, ShadowPolicySink and the memory-target adapter (DRIFTR 2.1).");
         Check(typeof(ShadowPolicySink).GetFields(BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public).All(field => field.FieldType == typeof(long)),
             "The shadow sink holds counters only: no browser, host, environment or process reference.");
         Type[] policyTypes = product.GetTypes().Where(type => type.Namespace == "PokeQuad.Resources.Policy").ToArray();
@@ -1461,26 +1456,22 @@ internal static class ResourcePolicyTests
             "Source scan control: the pattern finds a memory-target write and a suspension, and ignores a read-only comparison.");
         string[] scanned = Directory.EnumerateFiles(root, "*.cs", SearchOption.AllDirectories)
             .Where(path => !path.Split(Path.DirectorySeparatorChar).Any(part => part is "bin" or "obj" or "Tests" or "Diagnostics")).ToArray();
-        // Phase 5E.2: exactly one file may write a memory target, and only inside the experimental build: the whole file is
-        // under #if DRIFTR_EXPERIMENTAL_CAPACITY, and it contains no suspension, trimming or clearing.
-        string allowed = Path.Combine("Controls", "BrowserPanel.ExperimentalMemory.cs");
+        // DRIFTR 2.1: exactly one file may write a memory target (in every build); it contains no suspension, trimming or clearing.
+        string allowed = Path.Combine("Controls", "BrowserPanel.MemoryTarget.cs");
         string[] offenders = scanned.Where(path => writes.IsMatch(File.ReadAllText(path))).Select(path => Path.GetRelativePath(root, path))
             .Where(path => path != allowed).ToArray();
         Check(scanned.Length > 50 && scanned.Any(path => path.EndsWith("PolicyEngine.cs", StringComparison.Ordinal)) && offenders.Length == 0,
-            $"Product source ({scanned.Length} files, policy included) never sets a memory target, suspends, trims or clears a browser outside the experimental writer" +
+            $"Product source ({scanned.Length} files, policy included) never sets a memory target, suspends, trims or clears a browser outside the single writer" +
             (offenders.Length == 0 ? "." : $": {string.Join(", ", offenders)}."));
-        // Public source trees omit the experimental writer; the offender scan above still covers every product file.
-        string[] writer = File.Exists(Path.Combine(root, allowed)) ? File.ReadAllLines(Path.Combine(root, allowed)) : [];
+        string[] writer = File.ReadAllLines(Path.Combine(root, allowed));
         var suspendOrTrim = new System.Text.RegularExpressions.Regex(@"TrySuspendAsync|\.Resume\(|EmptyWorkingSet|SetProcessWorkingSetSize|ClearBrowsingData|\.Reload\(|Navigate\(|\.Kill\(");
-        if (writer.Length > 0)
-            Check(writer[0] == "#if DRIFTR_EXPERIMENTAL_CAPACITY || DRIFTR_OWNER_PREVIEW" && writer[^1] == "#endif" &&
-                  writer.Count(line => line.TrimStart().StartsWith("#endif", StringComparison.Ordinal)) == 1 &&
-                  !writer.Any(line => line.TrimStart().StartsWith("#else", StringComparison.Ordinal) || line.TrimStart().StartsWith("#elif", StringComparison.Ordinal)) &&
-                  System.Text.RegularExpressions.Regex.Matches(string.Join("\n", writer), @"MemoryUsageTargetLevel\s*=(?!=)").Count == 1 &&
-                  !suspendOrTrim.IsMatch(string.Join("\n", writer.Where(line => !line.TrimStart().StartsWith("///", StringComparison.Ordinal)))),
-                "The only memory-target writer is wholly experimental (#if DRIFTR_EXPERIMENTAL_CAPACITY), has one assignment and never suspends, reloads, navigates, trims or clears.");
+        Check(!writer.Any(line => line.TrimStart().StartsWith("#", StringComparison.Ordinal)) &&
+              System.Text.RegularExpressions.Regex.Matches(string.Join(Environment.NewLine, writer), @"MemoryUsageTargetLevel\s*=(?!=)").Count == 1 &&
+              !suspendOrTrim.IsMatch(string.Join(Environment.NewLine, writer.Where(line => !line.TrimStart().StartsWith("///", StringComparison.Ordinal)))),
+            "The only memory-target writer is the same in every build (no conditional code), has one assignment and never suspends, reloads, navigates, trims or clears.");
         string engine = string.Concat(Directory.EnumerateFiles(Path.Combine(root, "Resources", "Policy"), "*.cs")
-            .Where(path => !path.EndsWith("ResourcePolicyService.cs", StringComparison.Ordinal)).Select(File.ReadAllText));
+            // The service and its partial files (ResourcePolicyService.*.cs) are dispatcher-bound by design; the engine is not.
+            .Where(path => !Path.GetFileName(path).StartsWith("ResourcePolicyService", StringComparison.Ordinal)).Select(File.ReadAllText));
         Check(new[] { "DateTime.Now", "DateTimeOffset.UtcNow", "DateTime.UtcNow", "Stopwatch", "Timer", "Thread", "Task.", "File.", "HttpClient", "Dispatcher" }
                   .All(token => !engine.Contains(token, StringComparison.Ordinal)),
             "The engine files read no clock, timer, thread, task, file, network or dispatcher (time is an input).");

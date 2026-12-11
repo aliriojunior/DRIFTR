@@ -12,9 +12,9 @@
     <Company></Company>
     <Copyright></Copyright>
     <Description>Multi-session desktop browser.</Description>
-    <Version>2.0.1</Version>
-    <FileVersion>2.0.1.0</FileVersion>
-    <AssemblyVersion>2.0.1.0</AssemblyVersion>
+    <Version>2.1.0</Version>
+    <FileVersion>2.1.0.0</FileVersion>
+    <AssemblyVersion>2.1.0.0</AssemblyVersion>
     <ApplicationIcon>Assets\driftr.ico</ApplicationIcon>
   </PropertyGroup>
 
@@ -42,10 +42,12 @@
   <Target Name="ValidateOwnerPreviewBuild" BeforeTargets="PrepareForBuild" Condition="'$(DriftrOwnerPreview)' == 'true'">
     <Error Condition="'$(Configuration)' != 'Release' Or '$(DriftrExperimentalCapacity)' == 'true'"
            Text="The owner preview requires Release without the experimental fixture." />
+    <Error Condition="!Exists('$(MSBuildProjectDirectory)\Resources\Policy\ResourcePolicyService.OwnerPreview.cs')"
+           Text="The owner preview builds only from the private Owner Preview branch (its private sources are not in this tree)." />
   </Target>
 
   <!--
-    The public release build (DRIFTR 2.0.1; 2.0.0 and 2.0.0-rc.1 before it). Pass it on the command line:
+    The public release build (DRIFTR 2.1.0; 2.0.1, 2.0.0 and 2.0.0-rc.1 before it). Pass it on the command line:
     dotnet publish PokeQuad.csproj -c Release -p:DriftrPublicRelease=true "-p:PublishProfile=<full path>\DRIFTR-2.0-win-x64.pubxml"
     A value set only in the publish profile arrives too late for these conditions; the installer validator
     rejects a payload built without DRIFTR_PUBLIC_RELEASE.

@@ -23,7 +23,8 @@ public partial class ResourceManagerWindow : Window
     internal ResourceManagerWindow(ResourceManagerModel model)
     {
         InitializeComponent();
-        if (Config.AppConfig.IsPublicRelease) OptimizationSectionItem.Visibility = Visibility.Collapsed;
+        // DRIFTR 2.1: the Optimization section is public; the shadow-policy diagnostics inside it are not.
+        if (Config.AppConfig.IsPublicRelease) ShadowPolicyDiagnostics.Visibility = Visibility.Collapsed;
         _model = model;
         DataContext = model;
         model.Attach();

@@ -184,6 +184,19 @@ static class ArrangementTests
         SessionArrangement snapshot = activation.Capture(LayoutMode.Duo, 2, 1, 2, DuoOrientation.Vertical, ThreeSessionLayout.ThreeRows, 1);
         Check(snapshot.Sessions.SequenceEqual([first, second]) && snapshot.DuoOrientation == DuoOrientation.Vertical,
             "Capture includes assigned and unassigned running browsers with layout settings");
+        // A position above 4 selected outside a grid (SOLO showing position 5 since 2.0.1, or QUAD/DUO/THREE after a
+        // grid) must still give a savable arrangement; it was invalid and every checkpoint failed.
+        SessionArrangement soloFive = activation.Capture(LayoutMode.Solo, 5, 1, 2, DuoOrientation.Horizontal, ThreeSessionLayout.ThreeLargeLeft, 1);
+        SessionArrangement quadSeven = activation.Capture(LayoutMode.Quad, 7, 1, 2, DuoOrientation.Horizontal, ThreeSessionLayout.ThreeLargeLeft, 1);
+        SessionArrangement duoHigh = activation.Capture(LayoutMode.Duo, 6, 6, 2, DuoOrientation.Horizontal, ThreeSessionLayout.ThreeLargeLeft, 1);
+        SessionArrangement duoBoth = activation.Capture(LayoutMode.Duo, 5, 5, 9, DuoOrientation.Horizontal, ThreeSessionLayout.ThreeLargeLeft, 1);
+        SessionArrangement threeHigh = activation.Capture(LayoutMode.Three, 5, 1, 2, DuoOrientation.Horizontal, ThreeSessionLayout.ThreeLargeLeft, 8, 6);
+        Check(new[] { soloFive, quadSeven, duoHigh, duoBoth, threeHigh }.All(item => item.IsValid() && item.SchemaVersion == 1) &&
+              soloFive is { Layout: LayoutMode.Solo, SelectedPosition: 1 } && quadSeven.SelectedPosition == 1 &&
+              duoHigh is { DuoFirst: 1, DuoSecond: 2 } && duoBoth is { DuoFirst: 1, DuoSecond: 2 } &&
+              threeHigh is { ThreeLargePosition: 1, ThreeOmittedPosition: null } &&
+              snapshot.SelectedPosition == 2 && snapshot is { DuoFirst: 1, DuoSecond: 2 },
+            "Capture keeps positions 1-4 as they are and brings a position above 4 outside a grid into range (savable, schema 1)");
 
         manager.UpdateMaxSessions(1);
         var locked = new ArrangementSession(SavedProfile.LegacyId(2), LibraryRules.BuiltInGameId, 2);

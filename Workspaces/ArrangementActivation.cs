@@ -54,8 +54,19 @@ public sealed class ArrangementActivation<T>(SessionWorkspace<T> workspace, Game
             .Select(profile => new ArrangementSession(profile.Id, profile.GameId,
                 workspace.Slots.SlotOf(profile.Id) is int slot && slot < positions ? slot + 1 : null))
             .ToArray();
-        return new(grid is null ? layout : LayoutMode.Quad, grid is null ? selected : Math.Clamp(selected, 1, positions),
-            duoFirst, duoSecond, duoOrientation, threeLayout, threeLarge, sessions, threeOmitted, grid);
+        // The window can select, and since 2.0.1 show alone, a position above 4 outside a grid (SOLO, or QUAD/DUO/THREE
+        // after a grid). Such a position cannot be saved without a grid, so every position field is brought into range;
+        // otherwise the whole arrangement is invalid and every checkpoint fails ("Could not read or save workspace data").
+        // The session shown there is saved as a background session, like any session above position 4.
+        static int Fit(int position, int limit, int fallback) => position >= 1 && position <= limit ? position : fallback;
+        int legacy = LayoutSlots.DefaultSlotCount;
+        int first = Fit(duoFirst, legacy, 1);
+        int second = Fit(duoSecond, legacy, first == 2 ? 1 : 2);
+        if (second == first) second = first == 1 ? 2 : 1;
+        int large = Fit(threeLarge, legacy, 1);
+        int? omitted = threeOmitted is int value && value >= 1 && value <= legacy ? value : null;
+        return new(grid is null ? layout : LayoutMode.Quad, grid is null ? Fit(selected, legacy, 1) : Math.Clamp(selected, 1, positions),
+            first, second, duoOrientation, threeLayout, large, sessions, omitted, grid);
     }
 
     public ActivationPlan Plan(SessionArrangement arrangement)

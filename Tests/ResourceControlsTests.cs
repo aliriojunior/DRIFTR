@@ -41,7 +41,7 @@ internal static class ResourceControlsTests
             Check(legacy.ResourceControls is { Mode: PolicyMode.Performance, Budget: MemoryBudgetKind.Automatic, CustomGiB: null } &&
                 legacy.Language == UiLanguage.Portuguese,
                 "Legacy unconfirmed Balanced and budget values migrate to safe defaults without resetting language.");
-            var selection = new ResourceControlPreferences(1, PolicyMode.Balanced, MemoryBudgetKind.Custom, 4.25m, false);
+            var selection = new ResourceControlPreferences(ResourceControlPreferences.CurrentVersion, PolicyMode.Balanced, MemoryBudgetKind.Custom, 4.25m, false);
             Check(store.Save(legacy with { ResourceControls = selection }) &&
                 new UiSettingsStore(path).Load().ResourceControls == selection &&
                 selection.BudgetBytes == 4 * GiB + GiB / 4, "An explicit mode and fractional GiB round-trip atomically.");
@@ -53,7 +53,8 @@ internal static class ResourceControlsTests
 
             foreach (string invalid in new[] {
                 """{"Mode":"Balanced","Budget":"Automatic"}""",
-                """{"Version":2,"Mode":"Balanced","Budget":"Automatic"}""",
+                """{"Version":3,"Mode":"Balanced","Budget":"Automatic"}""",
+                """{"Version":0,"Mode":"Balanced","Budget":"Automatic"}""",
                 """{"Version":1,"Mode":"Unknown","Budget":"Automatic"}""",
                 """{"Version":1,"Mode":"Conservative","Budget":"Custom","CustomGiB":"infinite"}""",
                 """{"Version":1,"Mode":"Balanced","Budget":"Custom","CustomGiB":257}""",
@@ -67,6 +68,23 @@ internal static class ResourceControlsTests
                 Check(value.ResourceControls == ResourceControlPreferences.Default && value.Language == UiLanguage.Portuguese,
                     "Malformed or unsupported resource configuration fails closed without losing other preferences.");
             }
+
+            // DRIFTR 2.1: a 2.0 file (version 1) never opted in, because no mode acted in 2.0. Its mode becomes Performance;
+            // the budget and the emergency setting survive.
+            File.WriteAllText(store.FilePath, """{"SchemaVersion":1,"Language":"Portuguese","ResourceControls":{"Version":1,"Mode":"Conservative","Budget":"Custom","CustomGiB":4,"Disabled":false}}""");
+            UiSettings upgraded = store.Load();
+            Check(upgraded.ResourceControls == new ResourceControlPreferences(2, PolicyMode.Performance, MemoryBudgetKind.Custom, 4m, false) &&
+                upgraded.Language == UiLanguage.Portuguese,
+                "A 2.0 (version 1) Conservative selection upgrades to version 2 as Performance, keeping its custom budget: it is not an opt-in.");
+            File.WriteAllText(store.FilePath, """{"SchemaVersion":1,"ResourceControls":{"Version":1,"Mode":"Balanced","Budget":"Automatic","CustomGiB":null,"Disabled":true}}""");
+            Check(store.Load().ResourceControls is { Version: 2, Mode: PolicyMode.Performance, Budget: MemoryBudgetKind.Automatic, Disabled: true },
+                "A 2.0 emergency disable survives the upgrade (optimization stays off).");
+            Check(ResourceControlPreferences.FromVersion1(ResourceControlPreferences.Default) is null &&
+                ResourceControlPreferences.FromVersion1(new ResourceControlPreferences(1, PolicyMode.Balanced, MemoryBudgetKind.Custom, null, false)) is null,
+                "Only valid version 1 values are upgraded.");
+            Check(store.Save(upgraded with { ResourceControls = selection with { Mode = PolicyMode.Conservative } }) &&
+                new UiSettingsStore(path).Load().ResourceControls.Mode == PolicyMode.Conservative,
+                "A version 2 Conservative selection (confirmed in 2.1) is kept across restarts.");
 
             CultureInfo en = CultureInfo.GetCultureInfo("en-US"), pt = CultureInfo.GetCultureInfo("pt-BR");
             Check(ResourceControlPreferences.TryParseGiB("0.50", en, out decimal minimum) && minimum == 0.5m &&

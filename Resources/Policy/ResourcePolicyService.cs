@@ -170,59 +170,6 @@ public sealed class ShadowPolicyLane
     public ShadowPolicySink Sink { get; } = new();
 }
 
-#if DRIFTR_EXPERIMENTAL_CAPACITY || DRIFTR_OWNER_PREVIEW
-/// <summary>
-/// Phase 5E.2 experimental lane: its engine runs with adapter execution and its commands reach real (synthetic) browsers
-/// through <see cref="Experimental.MemoryTargetAdapter"/>. Exists only in the experimental build and only once a probe
-/// has armed it. Policy decisions (engine) and adapter outcomes are recorded separately.
-/// </summary>
-public sealed class ExperimentalPolicyLane
-{
-    public const int TransitionCapacity = 128;
-    private readonly ActualTransition[] _transitions = new ActualTransition[TransitionCapacity];
-    private int _start, _count;
-
-    internal ExperimentalPolicyLane(PolicyEngine engine, Experimental.MemoryTargetAdapter adapter, PolicyMode mode)
-    {
-        Engine = engine;
-        Adapter = adapter;
-        Mode = mode;
-    }
-
-    public PolicyEngine Engine { get; }
-    public Experimental.MemoryTargetAdapter Adapter { get; }
-    public PolicyMode Mode { get; internal set; }
-    public bool Disabled { get; internal set; }
-    internal bool EmergencyLatched { get; set; }
-
-    /// <summary>Bounded record of actual transitions with their latencies, oldest first.</summary>
-    public IReadOnlyList<ActualTransition> Transitions
-    {
-        get
-        {
-            var items = new ActualTransition[_count];
-            for (int index = 0; index < _count; index++) items[index] = _transitions[(_start + index) % TransitionCapacity];
-            return items;
-        }
-    }
-
-    internal void Observe(PolicyCommand command, PolicyAck ack, PolicyEventKind trigger, TimeSpan sinceEvent, TimeSpan execute, TimeSpan at)
-    {
-        var record = new ActualTransition(command.SessionOrdinal, command.SessionId, command.Target, command.Reason, command.Safety, trigger,
-            ack.Outcome, ack.FailureType, Math.Round(sinceEvent.TotalMicroseconds, 1), Math.Round(execute.TotalMicroseconds, 1), at);
-        if (_count < TransitionCapacity) { _transitions[(_start + _count) % TransitionCapacity] = record; _count++; }
-        else { _transitions[_start] = record; _start = (_start + 1) % TransitionCapacity; }
-    }
-}
-
-/// <summary>
-/// One actual transition. <see cref="EventToConfirmedMicroseconds"/> runs from the start of the evaluation the triggering
-/// event caused (a presence change, tick, sample or configuration change) to the read-back confirmation (or refusal).
-/// </summary>
-public sealed record ActualTransition(
-    int SessionOrdinal, Guid SessionId, MemoryTarget Requested, PolicyReason Reason, bool Safety, PolicyEventKind Trigger,
-    PolicyOutcome Outcome, string? Failure, double EventToConfirmedMicroseconds, double ExecuteMicroseconds, TimeSpan At);
-#endif
 
 /// <summary>
 /// DRIFTR 2.0 Phase 5E.1 shadow-mode policy service. It consumes the existing monitor's feed (no sampler, no timer) and
@@ -230,7 +177,7 @@ public sealed record ActualTransition(
 /// <see cref="ShadowPolicySink"/>. A live adapter lane is restricted to the isolated probe or authenticated owner preview. Dispatcher-affine:
 /// every handler runs on the thread that raises the feed and session events.
 /// </summary>
-public sealed class ResourcePolicyService : IDisposable
+public sealed partial class ResourcePolicyService : IDisposable
 {
     public static ImmutableArray<PolicyMode> SimulatedModes { get; } = [PolicyMode.Performance, PolicyMode.Balanced, PolicyMode.Conservative];
 
@@ -263,18 +210,7 @@ public sealed class ResourcePolicyService : IDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         Preferences = preferences.IsValid ? preferences : ResourceControlPreferences.Default;
-#if DRIFTR_EXPERIMENTAL_CAPACITY || DRIFTR_OWNER_PREVIEW
-        if (_live is { } live)
-        {
-            live.Mode = Preferences.Mode;
-            if (Preferences.Disabled)
-            {
-                live.EmergencyLatched = true;
-                live.Adapter.Disarm();
-            }
-            live.Disabled = live.EmergencyLatched || Preferences.Disabled;
-        }
-#endif
+        ApplyLivePreferences();
         Evaluate(PolicyEventKind.Configuration, null);
     }
 
@@ -283,11 +219,9 @@ public sealed class ResourcePolicyService : IDisposable
     {
         get
         {
-#if DRIFTR_EXPERIMENTAL_CAPACITY || DRIFTR_OWNER_PREVIEW
-            return _live?.Engine.View();
-#else
-            return null;
-#endif
+            PolicyEngineView? view = null;
+            GetActualView(ref view);
+            return view;
         }
     }
 
@@ -306,11 +240,9 @@ public sealed class ResourcePolicyService : IDisposable
     {
         get
         {
-#if DRIFTR_EXPERIMENTAL_CAPACITY || DRIFTR_OWNER_PREVIEW
-            return _live?.EmergencyLatched == true;
-#else
-            return false;
-#endif
+            bool latched = false;
+            GetEmergencyLatched(ref latched);
+            return latched;
         }
     }
     /// <summary>O7 override. No control sets it in Phase 5E.1; the engine supports it and the tests exercise it.</summary>
@@ -355,14 +287,7 @@ public sealed class ResourcePolicyService : IDisposable
         TimeSpan now = _clock.Now;
         foreach (ShadowPolicyLane lane in _lanes)
             lane.Engine.Evaluate(new PolicyInput(now, PolicyEventKind.Shutdown, lane.Mode, OptimizationDisabled, false, []));
-#if DRIFTR_EXPERIMENTAL_CAPACITY || DRIFTR_OWNER_PREVIEW
-        if (_live is not null)
-        {
-            // Shutdown: no further command; the browsers are about to exit, so nothing is restored either.
-            _live.Adapter.Disarm();
-            _live.Engine.Evaluate(new PolicyInput(now, PolicyEventKind.Shutdown, _live.Mode, true, false, []));
-        }
-#endif
+        DisposeLive(now);
         _disposed = true;
         _changed = null;
     }
@@ -382,27 +307,13 @@ public sealed class ResourcePolicyService : IDisposable
         long started = Stopwatch.GetTimestamp();
         try
         {
-#if DRIFTR_EXPERIMENTAL_CAPACITY
-            if (sample is not null && InjectedPressure is PhysicalPressureLevel injected) sample = sample with { Physical = injected };
-            if (sample is { ApplicationRamBytes: not null } && InjectedApplicationRam is long fixtureRam)
-                sample = sample with { ApplicationRamBytes = fixtureRam };
-#endif
+            InjectFixture(ref sample);
             IReadOnlyList<PolicySessionFact> facts = _sessions.Current();
             bool minimized = _sessions.ApplicationMinimized;
             TimeSpan now = _clock.Now;
-#if DRIFTR_EXPERIMENTAL_CAPACITY || DRIFTR_OWNER_PREVIEW
-            // The actual lane runs first: a safety restoration reaches the browser before any shadow bookkeeping.
-            if (_live is not null)
-            {
-                // Contained separately, so a fault in the actual lane never stops the shadow lanes (and vice versa).
-                try { EvaluateLive(kind, facts, minimized, now, sample, started); }
-                catch (Exception exception) when (exception is not OutOfMemoryException)
-                {
-                    _faults++;
-                    _lastFaultType = exception.GetType().Name;
-                }
-            }
-#endif
+            // The actual lane (adapter builds only) runs first: a safety restoration reaches the browser before any
+            // shadow bookkeeping. It contains its own faults, so it never stops the shadow lanes (and vice versa).
+            EvaluateLiveLane(kind, facts, minimized, now, sample, started);
             foreach (ShadowPolicyLane lane in _lanes)
             {
                 PolicyEvaluation evaluation = lane.Engine.Evaluate(
@@ -433,6 +344,17 @@ public sealed class ResourcePolicyService : IDisposable
         NotifyChanged();
     }
 
+    // Adapter hooks. This file references no adapter or owner-preview type, so it compiles in every build; the adapter
+    // lane (ResourcePolicyService.Live.cs) and the owner preview's authorization (ResourcePolicyService.OwnerPreview.cs)
+    // implement them only in the builds that include those files. Unimplemented hooks compile to nothing.
+    partial void ApplyLivePreferences();
+    partial void GetActualView(ref PolicyEngineView? view);
+    partial void GetEmergencyLatched(ref bool latched);
+    partial void DisposeLive(TimeSpan now);
+    partial void InjectFixture(ref PolicySample? sample);
+    partial void EvaluateLiveLane(PolicyEventKind kind, IReadOnlyList<PolicySessionFact> facts, bool minimized, TimeSpan now,
+        PolicySample? sample, long started);
+
     private void NotifyChanged()
     {
         if (_changed is null) return;
@@ -447,165 +369,4 @@ public sealed class ResourcePolicyService : IDisposable
         }
     }
 
-#if DRIFTR_EXPERIMENTAL_CAPACITY || DRIFTR_OWNER_PREVIEW
-    private ExperimentalPolicyLane? _live;
-
-    /// <summary>Experimental fixture only (Phase 5E.2): the lane whose commands reach real browsers, or null.</summary>
-    internal ExperimentalPolicyLane? LiveLane => _live;
-
-    /// <summary>
-    /// Experimental fixture only (Phase 5E.2): adds a fourth lane whose engine runs with adapter execution and whose
-    /// commands go to <paramref name="adapter"/>. The three shadow lanes are unchanged. It can be armed once per process.
-    /// </summary>
-#if DRIFTR_EXPERIMENTAL_CAPACITY
-    internal ExperimentalPolicyLane ArmExperimentalAdapter(Func<PolicyEngine, Experimental.MemoryTargetAdapter> createAdapter, PolicyMode mode) =>
-        ArmAdapter(createAdapter, mode);
-#endif
-
-#if DRIFTR_OWNER_PREVIEW
-    internal void ArmOwnerPreviewAdapter(Func<PolicyEngine, Experimental.MemoryTargetAdapter> createAdapter) =>
-        ArmAdapter(createAdapter, ConfiguredMode);
-
-    internal bool OwnerPreviewAuthorized => _live?.Adapter.AuthorizationAvailable == true;
-    internal bool OwnerPreviewConsent { get; private set; }
-    internal (OwnerPreviewInactiveReason Reason, DateTimeOffset At)? OwnerPreviewInactivity { get; private set; }
-
-    internal void SetOwnerPreviewConsent(bool consent, OwnerPreviewInactiveReason reason = OwnerPreviewInactiveReason.OptedOut)
-    {
-        if (!consent) RecordOwnerPreviewInactivity(reason);
-        else if (OwnerPreviewAuthorized && !OptimizationDisabled && !Preferences.Disabled && !IsEmergencyLatched)
-        {
-            OwnerPreviewConsent = true;
-            OwnerPreviewInactivity = null;
-        }
-        ReevaluateOwnerPreview();
-    }
-
-    internal void ReevaluateOwnerPreview(OwnerPreviewInactiveReason? reason = null)
-    {
-        if (reason is { } inactive) RecordOwnerPreviewInactivity(inactive);
-        Evaluate(PolicyEventKind.Configuration, null);
-    }
-
-    private void RecordOwnerPreviewInactivity(OwnerPreviewInactiveReason reason)
-    {
-        if (OwnerPreviewConsent || OwnerPreviewInactivity is null)
-            OwnerPreviewInactivity = (reason, DateTimeOffset.UtcNow);
-        OwnerPreviewConsent = false;
-    }
-#endif
-
-    private ExperimentalPolicyLane ArmAdapter(Func<PolicyEngine, Experimental.MemoryTargetAdapter> createAdapter, PolicyMode mode)
-    {
-        ObjectDisposedException.ThrowIf(_disposed, this);
-        if (_live is not null) throw new InvalidOperationException("The experimental adapter lane is already armed.");
-        var engine = new PolicyEngine(PolicyExecution.Adapter, _parameters);
-        Experimental.MemoryTargetAdapter adapter = createAdapter(engine);
-        if (adapter.Execution != PolicyExecution.Adapter) throw new InvalidOperationException("Only the memory-target adapter can be armed.");
-        _live = new ExperimentalPolicyLane(engine, adapter, mode);
-        if (Preferences.Disabled) ApplyPreferences(Preferences);
-        else Evaluate(PolicyEventKind.Configuration, null);
-        return _live;
-    }
-
-#if DRIFTR_EXPERIMENTAL_CAPACITY
-    /// <summary>Experimental fixture only: the actual lane's mode (Performance, Balanced or Conservative).</summary>
-    internal void SetLiveMode(PolicyMode mode)
-    {
-        if (_live is null) throw new InvalidOperationException("No experimental adapter lane is armed.");
-        _live.Mode = mode;
-        Evaluate(PolicyEventKind.Configuration, null);
-    }
-
-    /// <summary>
-    /// Experimental fixture only: the explicit recovery from the automatic failure lockout (the engine's
-    /// <see cref="PolicyEngine.ClearLockout"/>, a future owner action). Never called automatically.
-    /// </summary>
-    internal void ClearLiveLockout()
-    {
-        if (_live is null) throw new InvalidOperationException("No experimental adapter lane is armed.");
-        _live.Engine.ClearLockout(_clock.Now);
-        Evaluate(PolicyEventKind.Configuration, null);
-    }
-
-    /// <summary>
-    /// Experimental emergency disable: the adapter refuses every further Low at once; the engine's disable override
-    /// advances the mode epoch (invalidating any Low decided earlier) and requests Normal for every session it has at Low
-    /// or unresolved, with verified identity; then every live browser is read back (no write) and anything not confirmed
-    /// Normal is reported as unresolved. Irreversible for the run.
-    /// </summary>
-    internal Experimental.EmergencyReport EmergencyDisable(Experimental.IMemoryTargetDirectory directory)
-    {
-        if (_live is null) throw new InvalidOperationException("No experimental adapter lane is armed.");
-        _live.Adapter.Disarm();
-        long normalsBefore = _live.Engine.View().Counters.NormalCommands;
-        long appliedBefore = _live.Adapter.NormalApplied;
-        _live.EmergencyLatched = _live.Disabled = true;
-        Evaluate(PolicyEventKind.Configuration, null);
-        PolicyEngineView view = _live.Engine.View();
-        var audit = ImmutableArray.CreateBuilder<Experimental.EmergencyAuditRow>();
-        foreach (SessionPolicyView session in view.Sessions)
-        {
-            MemoryTarget? readBack = null;
-            if (session.State == SessionState.Running && directory.Find(session.ProfileId) is { } browser && browser.SessionId == session.SessionId)
-            {
-                try { readBack = browser.Read(); }
-                catch (Exception exception) when (exception is not OutOfMemoryException) { readBack = null; }
-            }
-            bool unresolved = session.State == SessionState.Running && (readBack != MemoryTarget.Normal || session.RestoreUnresolved);
-            audit.Add(new Experimental.EmergencyAuditRow(session.Ordinal, session.Desired, session.Confirmed, readBack, unresolved));
-        }
-        return new Experimental.EmergencyReport((int)(view.Counters.NormalCommands - normalsBefore),
-            (int)(_live.Adapter.NormalApplied - appliedBefore), audit.ToImmutable());
-    }
-
-#endif
-
-    private void EvaluateLive(PolicyEventKind kind, IReadOnlyList<PolicySessionFact> facts, bool minimized, TimeSpan now,
-        PolicySample? sample, long started)
-    {
-        ExperimentalPolicyLane live = _live!;
-#if DRIFTR_OWNER_PREVIEW
-        if (live.EmergencyLatched && OwnerPreviewConsent)
-            RecordOwnerPreviewInactivity(OwnerPreviewInactiveReason.Emergency);
-        else if (!OwnerPreviewAuthorized && OwnerPreviewConsent)
-            RecordOwnerPreviewInactivity(OwnerPreviewInactiveReason.LeaseExpired);
-        live.Disabled = live.EmergencyLatched || Preferences.Disabled || !OwnerPreviewConsent;
-#endif
-        PolicyEvaluation evaluation = live.Engine.Evaluate(new PolicyInput(now, kind, live.Mode, live.Disabled, minimized, facts, sample, Preferences.BudgetBytes));
-        if (evaluation.Commands.IsEmpty) return;
-        var queue = new Queue<PolicyCommand>(evaluation.Commands);
-        while (queue.Count > 0)
-        {
-            PolicyCommand command = queue.Dequeue();
-            long requested = Stopwatch.GetTimestamp();
-            PolicyAck? ack = live.Adapter.Execute(command);
-            if (ack is null) continue;
-            live.Observe(command, ack, kind, Stopwatch.GetElapsedTime(started), Stopwatch.GetElapsedTime(requested), now);
-            foreach (PolicyCommand followUp in live.Engine.Acknowledge(ack, _clock.Now).Commands) queue.Enqueue(followUp);
-        }
-    }
-
-#if DRIFTR_EXPERIMENTAL_CAPACITY
-    /// <summary>Experimental fixture only: replaces the physical level of every snapshot. Never creates real pressure.</summary>
-    internal PhysicalPressureLevel? InjectedPressure { get; set; }
-
-    // Short isolated fixture only. Substitutes the value of complete readings without allocating memory.
-    internal long? InjectedApplicationRam { get; set; }
-
-    /// <summary>Experimental fixture only: changes one lane's simulated mode (exercises mode transitions at runtime).</summary>
-    internal void SimulateMode(int lane, PolicyMode mode)
-    {
-        _lanes[lane].SimulateMode(mode);
-        Evaluate(PolicyEventKind.Configuration, null);
-    }
-
-    /// <summary>Experimental fixture only: the O7 override, which no product control can reach in Phase 5E.1.</summary>
-    internal void SimulateDisabled(bool disabled)
-    {
-        OptimizationDisabled = disabled;
-        Evaluate(PolicyEventKind.Configuration, null);
-    }
-#endif
-#endif
 }

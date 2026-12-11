@@ -763,7 +763,10 @@
                         </WrapPanel>
                         <TextBlock Text="{Binding Controls.Error}" Visibility="{Binding Controls.Error, Converter={StaticResource NonEmpty}}"
                                    Foreground="{StaticResource Brush.Warning}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
-                        <!-- The shadow and actual diagnostics retain their independent read-only displays. -->
+                        <TextBlock Text="{p:T controls.memory.note}" Style="{StaticResource Text.Caption}" TextWrapping="Wrap" Margin="0,8,0,0"
+                                   AutomationProperties.AutomationId="MemoryOptimizationNote"/>
+                        <!-- The shadow and actual diagnostics retain their independent read-only displays (not in public releases). -->
+                        <StackPanel x:Name="ShadowPolicyDiagnostics">
                         <TextBlock Text="{p:T policy.title}" Style="{StaticResource Section}"/>
                         <Border Style="{StaticResource Card}" AutomationProperties.AutomationId="ShadowPolicy">
                             <StackPanel>
@@ -888,6 +891,7 @@
                         <TextBlock Text="{Binding Shadow.OverheadText}" Style="{StaticResource Text.Caption}" TextWrapping="Wrap" Margin="0,8,0,0"
                                    Visibility="{Binding Shadow.OverheadText, Converter={StaticResource NonEmpty}}" AutomationProperties.AutomationId="ShadowOverhead"/>
                         <TextBlock Text="{p:T policy.footer}" Style="{StaticResource Text.Caption}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                        </StackPanel>
                     </StackPanel>
                 </ScrollViewer>
             </Grid>

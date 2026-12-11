@@ -53,6 +53,11 @@ public partial class ResourceManagerWindow
     private void ResourceMode_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not FrameworkElement { Tag: string tag } || !Enum.TryParse(tag, out PolicyMode mode)) return;
+        if (!MemoryOptimizationConsent.Confirm(this, _model.Controls.Preferences.Mode, mode))
+        {
+            SyncResourceControls();   // declined: the saved mode stays selected
+            return;
+        }
         SaveResourceControls(_model.Controls.Preferences with { Mode = mode });
     }
 
@@ -116,6 +121,14 @@ public partial class ResourceManagerWindow
 
     private void EmergencyDisable_Click(object sender, RoutedEventArgs e) =>
         SaveResourceControls(_model.Controls.Preferences with { Disabled = true });
+
+    /// <summary>Settings changed the saved preferences while this window is open.</summary>
+    internal void ReloadResourceControls(ResourceControlPreferences preference)
+    {
+        _model.Controls.Reload(preference);
+        SyncResourceControls();
+        _model.RefreshControls();
+    }
 
     private bool SaveResourceControls(ResourceControlPreferences preference)
     {

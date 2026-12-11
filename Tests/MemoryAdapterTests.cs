@@ -1,15 +1,16 @@
 using System.Collections.Immutable;
 using System.Reflection;
 using System.Text;
+using System.Windows;
 using DriftrContinuity;
 using PokeQuad.Presentation;
 using PokeQuad.Resources;
 using PokeQuad.Resources.Policy;
 using PokeQuad.Sessions;
 using PokeQuad.Workspaces;
+using PokeQuad.Resources.Policy.Experimental;
 #if DRIFTR_EXPERIMENTAL_CAPACITY
 using PokeQuad;
-using PokeQuad.Resources.Policy.Experimental;
 using PokeQuad.Services;
 #endif
 using PolicyHarness = ResourcePolicyTests.Harness;
@@ -37,12 +38,17 @@ internal static class MemoryAdapterTests
             TestBuildIsolation();
 #if DRIFTR_EXPERIMENTAL_CAPACITY
             TestAuthorization();
+#else
+            TestProfileTreeAuthorization();
+#endif
             TestAdapterChecks();
             TestAdapterWithEngine();
+#if DRIFTR_EXPERIMENTAL_CAPACITY
             TestLiveLane();
             TestExperimentalSurface();
 #else
-            TestProductionExclusion();
+            TestPublicLane();
+            TestPublicSurface();
 #endif
             Console.WriteLine($"Phase 5E.2 memory-target tests passed ({_checks} checks).");
         }
@@ -224,9 +230,10 @@ internal static class MemoryAdapterTests
         Check(entry?.GetName().Name == "DRIFTR.Tests" && File.Exists(Path.Combine(directory, "DRIFTR.Tests.dll")) &&
               !File.Exists(Path.Combine(directory, "DRIFTR.LiveProbe.dll")),
             "R10: the running entry point is DRIFTR.Tests, and its output folder holds no LiveProbe assembly.");
-        bool productHasAdapter = typeof(PolicyEngine).Assembly.GetTypes().Any(type => type.Name == "MemoryTargetAdapter");
-        Check(experimentalFolder == experimental && productHasAdapter == experimental,
-            $"R10: the test flavor, its output folder and the loaded DRIFTR.dll agree ({(experimental ? "experimental" : "production")}).");
+        Type[] productTypes = typeof(PolicyEngine).Assembly.GetTypes();
+        bool productHasSynthetic = productTypes.Any(type => type.Name == "ExperimentalMemoryTargets");
+        Check(experimentalFolder == experimental && productHasSynthetic == experimental && productTypes.Any(type => type.Name == "MemoryTargetAdapter"),
+            $"R10: the test flavor, its output folder and the loaded DRIFTR.dll agree ({(experimental ? "experimental" : "production")}); the adapter exists in both (DRIFTR 2.1).");
         string root = ResourcePolicyTests.SourceRoot();
         string probe = File.ReadAllText(Path.Combine(root, "Tests", "DRIFTR.LiveProbe.csproj"));
         int props = probe.IndexOf("Sdk.props", StringComparison.Ordinal);
@@ -239,53 +246,6 @@ internal static class MemoryAdapterTests
             "R10: the test project does not compile the LiveProbe entry point.");
     }
 
-#if !DRIFTR_EXPERIMENTAL_CAPACITY
-    // ------------------------------------------------------------------ production exclusion
-
-    private static void TestProductionExclusion()
-    {
-        Assembly product = typeof(PolicyEngine).Assembly;
-        string[] experimentalTypes = ["MemoryTargetAdapter", "ExperimentalPolicyLane", "ActualTransition", "ExperimentalMemoryTargets",
-            "MemoryTargetAuthorization", "IMemoryTargetBrowser", "IMemoryTargetDirectory", "EmergencyReport", "ExperimentalMemoryTargetContext"];
-        Check(!product.GetTypes().Any(type => experimentalTypes.Contains(type.Name) || type.Namespace == "PokeQuad.Resources.Policy.Experimental"),
-            "Production build: no adapter, actual lane, authorization or emergency type exists in DRIFTR.dll.");
-        Type[] sinks = product.GetTypes().Where(type => typeof(IPolicyCommandSink).IsAssignableFrom(type) && type is { IsInterface: false, IsAbstract: false }).ToArray();
-        Check(sinks.Length == 1 && sinks[0] == typeof(ShadowPolicySink), "Production build: ShadowPolicySink is the only command sink.");
-        const BindingFlags all = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
-        string[] serviceMembers = ["LiveLane", "ArmExperimentalAdapter", "SetLiveMode", "EmergencyDisable", "ClearLiveLockout", "EvaluateLive", "_live"];
-        Check(typeof(ResourcePolicyService).GetMembers(all).All(member => !serviceMembers.Contains(member.Name)),
-            "Production build: the policy service has no actual lane, arming, live mode, emergency or lockout-clear member.");
-        Check(typeof(PokeQuad.Controls.BrowserPanel).GetMembers(all).All(member => !member.Name.StartsWith("ExperimentalWriteMemoryTarget", StringComparison.Ordinal) &&
-                                                                                  !member.Name.StartsWith("ExperimentalReadMemoryTarget", StringComparison.Ordinal)) &&
-              typeof(PokeQuad.MainWindow).GetMembers(all).All(member => member.Name != "ArmExperimentalMemoryTargetsForProbe"),
-            "Production build: no panel method can write a memory target and the window has no arming entry point.");
-        byte[] image = File.ReadAllBytes(product.Location);
-        bool contains(string text, Encoding encoding)
-        {
-            byte[] needle = encoding.GetBytes(text);
-            return image.AsSpan().IndexOf(needle) >= 0;
-        }
-        string[] strings = ["DRIFTR_EXPERIMENTAL_MEMORY_TARGETS", "synthetic-adapter-v1", "license/owner-preview-memory", "actual.title", "MemoryTargetAdapter"];
-        Check(strings.All(text => !contains(text, Encoding.Unicode) && !contains(text, Encoding.UTF8)),
-            "Production build: DRIFTR.dll contains neither the authorization variable, its value, the actual-lane text keys nor the adapter's name.");
-        var (lab, feed, sessions, clock, service) = ResourcePolicyTests.ServiceFixture();
-        service.Start();
-        var model = new ShadowPolicyModel(service, new Names());
-        model.Attach();
-        for (int second = 0; second <= 60; second += 5)
-        {
-            clock.Now = Sec(second);
-            lab.At = ResourceHardeningTests.Epoch + TimeSpan.FromSeconds(second);
-            feed.Tick();
-            feed.Publish(lab.Sampler.Sample());
-        }
-        Check(model.ActualTitle.Length == 0 && model.ActualRows.Count == 0 && model.ActualTransitions.Count == 0 &&
-              service.Lanes.All(lane => lane.Engine.Execution == PolicyExecution.Shadow && lane.Engine.View().Counters.Applied == 0),
-            "Production build: the actual-lane section stays empty and every lane stays shadow-only (nothing is applied).");
-        model.Detach();
-        service.Dispose();
-    }
-#endif
 
     private sealed class Names : IResourceDirectory
     {
@@ -347,8 +307,62 @@ internal static class MemoryAdapterTests
               !authorization.Covers(inside, "about:blank"),
             "Covers: not another port, the real game, another scheme, a missing or a non-HTTP document.");
     }
+#else
+    // ------------------------------------------------------------------ DRIFTR 2.1 public authorization (profile tree)
 
-    // ------------------------------------------------------------------ adapter against fakes
+    private static readonly string AuthBase = Path.Combine(Path.GetTempPath(), "driftr-21-authorization-" + Environment.ProcessId);
+    private static readonly string DataRoot = Path.Combine(AuthBase, "Data");
+    private static readonly string ProfilesRoot = Path.Combine(DataRoot, "Profiles");
+    private const string Page = "https://example.invalid/game";
+
+    private static IMemoryTargetAuthorization Authorization(Func<bool>? allowsLow = null) =>
+        new ProfileTreeMemoryAuthorization(ProfilesRoot, allowsLow ?? (() => true));
+
+    /// <summary>Fakes create their profile folder inside the test tree, as DRIFTR does before a browser starts.</summary>
+    private static string? Ensure(string? path)
+    {
+        if (path is not null && path.StartsWith(ProfilesRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+            Directory.CreateDirectory(path);
+        return path;
+    }
+
+    private static void TestProfileTreeAuthorization()
+    {
+        string inside = Ensure(Path.Combine(ProfilesRoot, "acct01"))!;
+        IMemoryTargetAuthorization authorization = Authorization();
+        Check(authorization.AllowsLow && authorization.Covers(inside, Page) && authorization.Covers(inside, null) &&
+              authorization.Covers(inside + Path.DirectorySeparatorChar, "about:blank"),
+            "Profile tree: a profile folder inside DRIFTR's Profiles folder is covered, whatever page it shows.");
+        Directory.CreateDirectory(Path.Combine(DataRoot, "Profiles2", "p"));
+        Check(!authorization.Covers(ProfilesRoot, Page) && !authorization.Covers(Path.Combine(DataRoot, "Profiles2", "p"), Page) &&
+              !authorization.Covers(Path.Combine(ProfilesRoot, "..", "Profiles2", "p"), Page) && !authorization.Covers(null, Page) &&
+              !authorization.Covers(" ", Page) && !authorization.Covers(Path.Combine(ProfilesRoot, "missing"), Page) &&
+              !authorization.Covers("C:" + Path.DirectorySeparatorChar + "Users" + Path.DirectorySeparatorChar + "x" + Path.DirectorySeparatorChar + "p", Page) &&
+              !authorization.Covers("bad\0path", Page),
+            "Profile tree: not the root itself, a sibling with the same prefix, an escape with '..', a missing, blank, foreign or malformed path.");
+        string target = Path.Combine(AuthBase, "Elsewhere", "p");
+        Directory.CreateDirectory(target);
+        string junction = Path.Combine(ProfilesRoot, "linked");
+        if (!Directory.Exists(junction))
+        {
+            var start = new System.Diagnostics.ProcessStartInfo("cmd.exe")
+                { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
+            foreach (string argument in new[] { "/c", "mklink", "/J", junction, target }) start.ArgumentList.Add(argument);
+            using var mklink = System.Diagnostics.Process.Start(start)!;
+            mklink.WaitForExit();
+        }
+        Check(Directory.Exists(junction) && (new DirectoryInfo(junction).Attributes & FileAttributes.ReparsePoint) != 0 &&
+              !authorization.Covers(junction, Page) && !authorization.Covers(Ensure(Path.Combine(junction, "nested")), Page),
+            "Profile tree: a profile reached through a junction (reparse point) is never covered, nor anything below it.");
+        bool consent = false;
+        IMemoryTargetAuthorization gated = Authorization(() => consent);
+        Check(!gated.AllowsLow && gated.Covers(inside, Page), "Profile tree: Low follows the opt-in delegate (off), coverage does not depend on it.");
+        consent = true;
+        Check(gated.AllowsLow, "Profile tree: the opt-in is re-read on every check (on).");
+    }
+#endif
+
+    // ------------------------------------------------------------------ adapter against fakes (both builds)
 
     internal sealed class FakeBrowser : IMemoryTargetBrowser
     {
@@ -359,7 +373,12 @@ internal static class MemoryAdapterTests
         public Func<bool> PoppedOf = () => false;
         public Func<BrowserIdentity?> Live = () => null;
         public bool OnOwningThread { get; set; } = true;
+#if DRIFTR_EXPERIMENTAL_CAPACITY
         public string? ProfilePath { get; set; } = Path.Combine(DataRoot, "Profiles", "acct01");
+#else
+        private string? _profilePath = Ensure(Path.Combine(DataRoot, "Profiles", "acct01"));
+        public string? ProfilePath { get => _profilePath; set => _profilePath = Ensure(value); }
+#endif
         public string? DocumentUrl { get; set; } = Page;
         public bool IsSuspended { get; set; }
         public MemoryTarget Actual = MemoryTarget.Normal;
@@ -412,22 +431,36 @@ internal static class MemoryAdapterTests
         new(++_commandId, epoch, 1, profile, browser.SessionId, browser.EnvironmentId ?? Guid.Empty, browser.LiveBrowser() ?? default, target,
             target == MemoryTarget.Low ? PolicyReason.BackgroundDwellElapsed : PolicyReason.SessionVisible, safety, TimeSpan.Zero);
 
-    private static (MemoryTargetAdapter Adapter, FakeDirectory Directory, FakeBrowser Browser) Fixture(long epoch = 0)
+    private static (MemoryTargetAdapter Adapter, FakeDirectory Directory, FakeBrowser Browser) Fixture(long epoch = 0, bool allowsLow = true)
     {
         var directory = new FakeDirectory();
         Guid id = Guid.NewGuid(), env = Guid.NewGuid();
         var browser = new FakeBrowser { Id = () => id, Env = () => env, Live = () => new BrowserIdentity(4242, 133_000_000_000_000_000) };
         directory.Browsers["acct01"] = browser;
         long current = epoch;
+#if DRIFTR_EXPERIMENTAL_CAPACITY
         var adapter = new MemoryTargetAdapter(Authorization(), directory, () => current, () => TimeSpan.Zero);
+#else
+        var adapter = new MemoryTargetAdapter(Authorization(() => allowsLow), directory, () => current, () => TimeSpan.Zero);
+#endif
         return (adapter, directory, browser);
     }
 
     private static void TestAdapterChecks()
     {
-        Check(typeof(MemoryTargetAdapter).GetConstructors().Single().GetParameters()[0].ParameterType == typeof(MemoryTargetAuthorization) &&
-              typeof(MemoryTargetAuthorization).GetConstructors(BindingFlags.Instance | BindingFlags.Public).Length == 0,
-            "The adapter can only be built from a resolved authorization (whose constructor is not public).");
+        ConstructorInfo[] constructors = typeof(MemoryTargetAdapter).GetConstructors(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+        Type[] authorizations = typeof(PolicyEngine).Assembly.GetTypes()
+            .Where(type => typeof(IMemoryTargetAuthorization).IsAssignableFrom(type) && type is { IsInterface: false, IsAbstract: false }).ToArray();
+        Check(constructors.Length == 1 && !constructors[0].IsPublic && constructors[0].GetParameters()[0].ParameterType == typeof(IMemoryTargetAuthorization) &&
+              authorizations.All(type => type.GetConstructors(BindingFlags.Instance | BindingFlags.Public).Length == 0 || !type.IsPublic),
+            "The adapter has one non-public constructor, and no authorization can be created from outside DRIFTR.");
+#if DRIFTR_EXPERIMENTAL_CAPACITY
+        Check(authorizations.Select(type => type.Name).Order().SequenceEqual(["MemoryTargetAuthorization", "ProfileTreeMemoryAuthorization"]),
+            "Experimental build: the synthetic and the public profile-tree authorizations, nothing else.");
+#else
+        Check(authorizations.Select(type => type.Name).SequenceEqual(["ProfileTreeMemoryAuthorization"]),
+            "Public build: the profile-tree authorization is the only one (no synthetic or private authorization ships).");
+#endif
 
         var (adapter, directory, browser) = Fixture();
         PolicyAck low = adapter.Execute(Command("acct01", browser, MemoryTarget.Low))!;
@@ -459,10 +492,21 @@ internal static class MemoryAdapterTests
         Check(Run((b, _) => b.StateOf = () => SessionState.Stopping) is (PolicyOutcome.Stale, "NotRunning", 0) &&
               Run((b, _) => b.StateOf = () => SessionState.Faulted, MemoryTarget.Normal) is (PolicyOutcome.Stale, "NotRunning", 0),
             "Adapter: a stopping or faulted session: Stale (NotRunning), nothing written.");
+#if DRIFTR_EXPERIMENTAL_CAPACITY
         Check(Run((b, _) => b.ProfilePath = Path.Combine(AuthBase, "RealUserData", "DRIFTR", "p")) is (PolicyOutcome.Stale, "OutsideSyntheticFixture", 0) &&
               Run((b, _) => b.DocumentUrl = PokeQuad.Config.AppConfig.DefaultUrl) is (PolicyOutcome.Stale, "OutsideSyntheticFixture", 0) &&
               Run((b, _) => b.DocumentUrl = null, MemoryTarget.Normal) is (PolicyOutcome.Stale, "OutsideSyntheticFixture", 0),
             "Adapter: a profile outside the disposable root or a page off the fixture origin: Stale (OutsideSyntheticFixture), nothing written.");
+#else
+        Check(Run((b, _) => b.ProfilePath = Path.Combine(AuthBase, "RealUserData", "DRIFTR", "p")) is (PolicyOutcome.Stale, "OutsideSyntheticFixture", 0) &&
+              Run((b, _) => b.ProfilePath = null, MemoryTarget.Normal) is (PolicyOutcome.Stale, "OutsideSyntheticFixture", 0) &&
+              Run((b, _) => b.DocumentUrl = PokeQuad.Config.AppConfig.DefaultUrl) is (PolicyOutcome.Applied, null, 1),
+            "Adapter: a profile outside DRIFTR's profile tree is refused (Low or Normal), nothing written; the page shown does not matter.");
+        var (gated, _, gatedBrowser) = Fixture(allowsLow: false);
+        Check(gated.Execute(Command("acct01", gatedBrowser, MemoryTarget.Low))! is { Outcome: PolicyOutcome.Stale, FailureType: "Disarmed" } &&
+              gatedBrowser.Writes == 0 && gated.Execute(Command("acct01", gatedBrowser, MemoryTarget.Normal))!.Outcome == PolicyOutcome.Applied,
+            "Adapter without opt-in (authorization refuses Low): every Low is refused before any lookup; Normal is still written.");
+#endif
         Check(Run((b, _) => b.Live = () => new BrowserIdentity(4242, 1)) is (PolicyOutcome.Stale, "BrowserInstance", 0) &&
               Run((b, _) => b.Live = () => null) is (PolicyOutcome.Stale, "BrowserInstance", 0),
             "Adapter: a reused PID (different creation time) or an exited browser: Stale (BrowserInstance), nothing written.");
@@ -676,7 +720,8 @@ internal static class MemoryAdapterTests
         Check(h.Engine.IsShutDown && d.Browsers["acct-1"].Writes == writes, "Shutdown: the engine emits nothing more (browsers are about to exit; nothing is restored or reloaded).");
     }
 
-    // ------------------------------------------------------------------ the service's actual lane
+#if DRIFTR_EXPERIMENTAL_CAPACITY
+    // ------------------------------------------------------------------ the service's actual lane (experimental fixture)
 
     private static (Lab Lab, ResourcePolicyTests.FakeFeed Feed, ResourcePolicyTests.FakeSessions Sessions, ResourcePolicyTests.FakeClock Clock,
         ResourcePolicyService Service, ExperimentalPolicyLane Lane, FakeDirectory Directory) LiveFixture(PolicyMode mode)
@@ -859,6 +904,250 @@ internal static class MemoryAdapterTests
             Check(lines[0] == "#if DRIFTR_EXPERIMENTAL_CAPACITY || DRIFTR_OWNER_PREVIEW" && lines[^1] == "#endif",
                 $"{file} excludes the regular public build. Runtime reflection separately checks probe and public binaries.");
         }
+    }
+#endif
+
+#if !DRIFTR_EXPERIMENTAL_CAPACITY
+    // ------------------------------------------------------------------ DRIFTR 2.1 public lane (opt-in through the saved mode)
+
+    private static ResourceControlPreferences Mode(PolicyMode mode) => ResourceControlPreferences.Default with { Mode = mode };
+
+    private static (Lab Lab, ResourcePolicyTests.FakeFeed Feed, ResourcePolicyTests.FakeSessions Sessions, ResourcePolicyTests.FakeClock Clock,
+        ResourcePolicyService Service, ExperimentalPolicyLane Lane, FakeBrowser Browser) PublicFixture(ResourceControlPreferences? saved = null)
+    {
+        // The window's order: saved preferences, Start, then the public arming (StartMemoryOptimization).
+        var (lab, feed, sessions, clock, service) = ResourcePolicyTests.ServiceFixture();
+        if (saved is not null) service.ApplyPreferences(saved);
+        service.Start();
+        lab.At = ResourceHardeningTests.Epoch;
+        ResourceSnapshot first = lab.Sampler.Sample();
+        BrowserIdentity identity = PolicyObservations.FromSnapshot(first, ResourcePolicyParameters.Default).Sessions.Values.Single().Browser!.Value;
+        var directory = new FakeDirectory();
+        var browser = new FakeBrowser
+        {
+            Id = () => sessions.Facts[0].SessionId, Env = () => sessions.Facts[0].EnvironmentId, PresenceOf = () => sessions.Facts[0].Presence,
+            PoppedOf = () => sessions.Facts[0].PoppedOut, StateOf = () => sessions.Facts[0].State, Live = () => identity
+        };
+        directory.Browsers[sessions.Facts[0].ProfileId] = browser;
+        ExperimentalPolicyLane lane = service.ArmMemoryOptimization(engine => new MemoryTargetAdapter(
+            new ProfileTreeMemoryAuthorization(ProfilesRoot, () => service.LowAllowedByPreferences), directory, () => engine.ModeEpoch,
+            () => clock.Now, engine.IsCurrentLowCommand));
+        feed.Publish(first);
+        return (lab, feed, sessions, clock, service, lane, browser);
+    }
+
+    private static void Advance(Lab lab, ResourcePolicyTests.FakeFeed feed, ResourcePolicyTests.FakeClock clock, int from, int to)
+    {
+        for (int second = from; second <= to; second += 5)
+        {
+            clock.Now = Sec(second);
+            lab.At = ResourceHardeningTests.Epoch + TimeSpan.FromSeconds(second);
+            feed.Tick();
+            feed.Publish(lab.Sampler.Sample());
+        }
+    }
+
+    private static string Status(ResourcePolicyService service) => ResourceControlsModel.StatusKey(service, service.ActualView, out _);
+
+    private static void TestPublicLane()
+    {
+        // Default: Performance. Armed for every plan, but nothing is ever lowered.
+        var (lab, feed, sessions, clock, service, lane, browser) = PublicFixture();
+        bool armedTwice;
+        try { service.ArmMemoryOptimization(engine => throw new InvalidOperationException("never")); armedTwice = true; }
+        catch (InvalidOperationException) { armedTwice = false; }
+        Check(!armedTwice && service.MemoryOptimizationAvailable && service.LiveLane == lane && lane.Mode == PolicyMode.Performance &&
+              service.Lanes.Count == 3 && service.Lanes.All(shadow => shadow.Engine.Execution == PolicyExecution.Shadow),
+            "Public lane: armed once at startup in the saved mode (Performance by default); the three shadow lanes are unchanged.");
+        Advance(lab, feed, clock, 5, 600);
+        Check(browser is { Writes: 0, Actual: MemoryTarget.Normal } && lane.Adapter.LowApplied == 0 && !service.LowAllowedByPreferences &&
+              Status(service) == "controls.reason.performance",
+            "Performance (default): 10 min in the background, nothing is written; status explains that Performance never optimizes.");
+
+        // Explicit opt-in (a version 2 Conservative saved after confirmation): Low after the dwell, confirmed by read-back.
+        clock.Now = Sec(601);
+        service.ApplyPreferences(Mode(PolicyMode.Conservative));
+        Advance(lab, feed, clock, 605, 640);
+        Check(browser.Actual == MemoryTarget.Low && lane.Adapter.LowApplied == 1 && service.LowAllowedByPreferences &&
+              Status(service) == "controls.reason.active" && service.ActualView!.Sessions.Single() is { Confirmed: MemoryTarget.Low, ConfirmedBy: TargetConfirmation.Applied },
+            "Opt-in Conservative: the background session is lowered once, confirmed by read-back; status reports it as active.");
+
+        // Visible again: Normal in the same evaluation (safety, not delayed by any cooldown).
+        sessions.Facts[0] = sessions.Facts[0] with { Presence = SessionPresence.Visible };
+        clock.Now = Sec(641);
+        sessions.Raise();
+        Check(browser.Actual == MemoryTarget.Normal && lane.Transitions[^1] is { Requested: MemoryTarget.Normal, Safety: true, Reason: PolicyReason.SessionVisible, Outcome: PolicyOutcome.Applied },
+            "Visible: Normal is written and confirmed in the same evaluation as the visibility event.");
+        Advance(lab, feed, clock, 645, 900);
+        Check(browser.Actual == MemoryTarget.Normal && lane.Adapter.LowApplied == 1 && Status(service) == "controls.reason.allVisible",
+            "A visible session is never lowered (4 min visible); status says visible sessions are never optimized.");
+
+        // Background again, then popped out: Normal at once.
+        sessions.Facts[0] = sessions.Facts[0] with { Presence = SessionPresence.Background };
+        clock.Now = Sec(901);
+        sessions.Raise();
+        Advance(lab, feed, clock, 905, 1000);
+        Check(browser.Actual == MemoryTarget.Low && lane.Adapter.LowApplied == 2, "Background again: lowered again after the dwell and cooldown.");
+        sessions.Facts[0] = sessions.Facts[0] with { PoppedOut = true };
+        clock.Now = Sec(1001);
+        sessions.Raise();
+        Check(browser.Actual == MemoryTarget.Normal && lane.Transitions[^1] is { Safety: true, Reason: PolicyReason.PoppedOut, Outcome: PolicyOutcome.Applied },
+            "Popped out: Normal at once, even though the pop-out is not the main window's visible layout.");
+        Advance(lab, feed, clock, 1005, 1300);
+        Check(browser.Actual == MemoryTarget.Normal && lane.Adapter.LowApplied == 2, "A popped-out session is never lowered (5 min).");
+
+        // Back to Performance: Normal at once, then nothing for 8 min.
+        sessions.Facts[0] = sessions.Facts[0] with { PoppedOut = false };
+        clock.Now = Sec(1301);
+        sessions.Raise();
+        Advance(lab, feed, clock, 1305, 1400);
+        Check(browser.Actual == MemoryTarget.Low, "Docked and in the background: lowered again (Conservative).");
+        clock.Now = Sec(1401);
+        service.ApplyPreferences(Mode(PolicyMode.Performance));
+        long lows = lane.Adapter.LowApplied;
+        Check(browser.Actual == MemoryTarget.Normal && lane.Transitions[^1] is { Safety: true, Reason: PolicyReason.ModePerformance },
+            "Switching back to Performance restores Normal at once.");
+        Advance(lab, feed, clock, 1405, 1900);
+        Check(lane.Adapter.LowApplied == lows && browser.Actual == MemoryTarget.Normal && !service.LowAllowedByPreferences,
+            "After returning to Performance nothing is lowered again (8 min in the background).");
+
+        // Emergency disable with a session at Low: Normal confirmed, adapter disarmed, latched for the run.
+        service.ApplyPreferences(Mode(PolicyMode.Conservative));
+        Advance(lab, feed, clock, 1905, 2000);
+        Check(browser.Actual == MemoryTarget.Low, "Conservative again before the emergency disable: the session is at Low.");
+        clock.Now = Sec(2001);
+        service.ApplyPreferences(Mode(PolicyMode.Conservative) with { Disabled = true });
+        Check(browser.Actual == MemoryTarget.Normal && !lane.Adapter.Armed && service.IsEmergencyLatched && Status(service) == "controls.reason.emergency",
+            "Emergency disable: Normal restored and confirmed at once; the adapter refuses every further Low.");
+        int writes = browser.Writes;
+        service.ApplyPreferences(Mode(PolicyMode.Conservative));
+        Advance(lab, feed, clock, 2005, 2600);
+        Check(browser.Writes == writes && browser.Actual == MemoryTarget.Normal && service.IsEmergencyLatched,
+            "After an emergency disable nothing is lowered for the rest of the run, even if Conservative is saved again (10 min).");
+        service.Dispose();
+        Check(lane.Engine.IsShutDown && browser.Writes == writes, "Shutdown writes nothing (the browsers are about to exit).");
+
+        // A 2.0 file that selected Conservative is not an opt-in: it upgrades to Performance and never lowers.
+        ResourceControlPreferences upgraded = ResourceControlPreferences.FromVersion1(new ResourceControlPreferences(1, PolicyMode.Conservative, MemoryBudgetKind.Automatic, null, false))!;
+        (lab, feed, sessions, clock, service, lane, browser) = PublicFixture(upgraded);
+        Advance(lab, feed, clock, 5, 600);
+        Check(upgraded.Mode == PolicyMode.Performance && lane.Mode == PolicyMode.Performance && browser.Writes == 0,
+            "Upgrade from 2.0 with Conservative saved: the lane starts in Performance and nothing is written (10 min).");
+        service.Dispose();
+
+        // Balanced: no pressure, no budget → nothing; unknown pressure → nothing (fails safe).
+        (lab, feed, sessions, clock, service, lane, browser) = PublicFixture(Mode(PolicyMode.Balanced));
+        Advance(lab, feed, clock, 5, 600);
+        Check(browser.Writes == 0 && Status(service) == "controls.reason.noPressure",
+            "Balanced without memory pressure or budget excess: nothing is lowered (10 min); status says Balanced waits for pressure.");
+        lab.System = lab.System! with { PhysicalAvailable = false };
+        Advance(lab, feed, clock, 605, 1300);
+        Check(browser.Writes == 0 && Status(service) == "controls.reason.pressureUnknown",
+            "Balanced with Windows memory pressure unavailable: nothing is lowered; status says the measurement is unavailable.");
+
+        // Balanced under sustained pressure lowers; when the measurement then disappears, Normal returns after the grace.
+        lab.System = lab.System with { PhysicalAvailable = true, AvailablePhysicalBytes = 1L << 29, MemoryLoadPercent = 97 };
+        Advance(lab, feed, clock, 1305, 1600);
+        Check(browser.Actual == MemoryTarget.Low && lane.Adapter.LowApplied == 1,
+            "Balanced under sustained high Windows memory pressure: the background session is lowered (confirmed).");
+        lab.System = lab.System with { PhysicalAvailable = false };
+        Advance(lab, feed, clock, 1605, 2400);
+        Check(browser.Actual == MemoryTarget.Normal && lane.Adapter.NormalApplied >= 1,
+            "Pressure unmeasurable for longer than the grace period: the session is returned to Normal (fail safe).");
+
+        // The Resource Manager shows the same status text, in both languages.
+        var model = new ResourceControlsModel(service, service.Preferences, null);
+        model.Render(null, ResourceHardeningTests.Epoch + TimeSpan.FromSeconds(2400));
+        string english = model.Summary!.Availability;
+        UiText.Instance.Language = UiLanguage.Portuguese;
+        model.Render(null, ResourceHardeningTests.Epoch + TimeSpan.FromSeconds(2400));
+        string portuguese = model.Summary!.Availability;
+        UiText.Instance.Language = UiLanguage.English;
+        Check(english == ResourceControlsModel.StatusText(service, service.ActualView, UiText.Instance) && portuguese != english && portuguese.Length > 0 &&
+              !english.Contains('%') && !portuguese.Contains('%'),
+            "Resource Manager status: the explanation is shown in English and Portuguese and never states a savings percentage.");
+        service.Dispose();
+
+        // Monitoring unavailable: no lane, status says so.
+        Check(ResourceControlsModel.StatusKey(null, null, out _) == "controls.reason.unavailable",
+            "Without the policy service, optimization is reported unavailable (nothing can be lowered).");
+    }
+
+    // ------------------------------------------------------------------ DRIFTR 2.1 public surface
+
+    private static void TestPublicSurface()
+    {
+        Assembly product = typeof(PolicyEngine).Assembly;
+        string[] privateTypes = ["ExperimentalMemoryTargets", "MemoryTargetAuthorization", "ExperimentalMemoryTargetContext",
+            "OwnerPreviewMemoryAuthorization", "OwnerPreviewLease"];
+        Check(!product.GetTypes().Any(type => privateTypes.Contains(type.Name)),
+            "Public build: no synthetic or owner-preview authorization type exists in DRIFTR.dll.");
+        const BindingFlags all = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
+        string[] fixtureMembers = ["ArmExperimentalAdapter", "SetLiveMode", "EmergencyDisable", "ClearLiveLockout", "SimulateMode", "SimulateDisabled",
+            "InjectedPressure", "InjectedApplicationRam", "ArmOwnerPreviewAdapter", "SetOwnerPreviewConsent"];
+        Check(typeof(ResourcePolicyService).GetMembers(all).All(member => !fixtureMembers.Contains(member.Name)) &&
+              typeof(PokeQuad.MainWindow).GetMembers(all).All(member => member.Name is not ("ArmExperimentalMemoryTargetsForProbe" or "StartOwnerPreviewMemory")),
+            "Public build: no probe fixture, synthetic arming, owner-preview arming or consent member exists.");
+        byte[] image = File.ReadAllBytes(product.Location);
+        bool contains(string text, Encoding encoding) => image.AsSpan().IndexOf(encoding.GetBytes(text)) >= 0;
+        string[] strings = ["DRIFTR_EXPERIMENTAL_MEMORY_TARGETS", "synthetic-adapter-v1", "license/owner-preview-memory", "actual.title"];
+        Check(strings.All(text => !contains(text, Encoding.Unicode) && !contains(text, Encoding.UTF8)),
+            "Public build: DRIFTR.dll contains neither the synthetic authorization variable or value, the owner-preview endpoint, nor the diagnostics lane text.");
+
+        string root = ResourcePolicyTests.SourceRoot();
+        string[] productSources = Directory.EnumerateFiles(root, "*.cs", SearchOption.AllDirectories)
+            .Where(path => !path.Split(Path.DirectorySeparatorChar).Any(part => part is "bin" or "obj" or "Tests" or "Diagnostics")).ToArray();
+        string[] arming = productSources.Where(path => File.ReadAllText(path).Contains("ArmMemoryOptimization(", StringComparison.Ordinal))
+            .Select(path => Path.GetRelativePath(root, path)).Order().ToArray();
+        Check(arming.SequenceEqual(["MainWindow.MemoryOptimization.cs", Path.Combine("Resources", "Policy", "ResourcePolicyService.Live.cs")]),
+            "Only the main window arms the public lane (declared in the policy service).");
+        string[] licensing = productSources.Where(path => System.Text.RegularExpressions.Regex.IsMatch(File.ReadAllText(path),
+                @"MemoryTargetAdapter|ArmMemoryOptimization|LowAllowedByPreferences") &&
+            (path.Contains("Licens", StringComparison.OrdinalIgnoreCase) || path.Contains("Billing", StringComparison.OrdinalIgnoreCase) ||
+             path.Contains("Entitlement", StringComparison.OrdinalIgnoreCase))).ToArray();
+        string memory = File.ReadAllText(Path.Combine(root, "MainWindow.MemoryOptimization.cs"));
+        Check(licensing.Length == 0 && !System.Text.RegularExpressions.Regex.IsMatch(memory, @"_licenseCoordinator|Plan|Entitlement|MaxSessions|HttpClient"),
+            "The public lane depends on no plan, licence, entitlement or server: FREE, PRO and ULTRA behave the same.");
+        string window = File.ReadAllText(Path.Combine(root, "MainWindow.xaml.cs"));
+        int owner = window.IndexOf("StartOwnerPreviewMemory(_resourcePolicy);", StringComparison.Ordinal);
+        int pub = window.IndexOf("StartMemoryOptimization(_resourcePolicy);", StringComparison.Ordinal);
+        Check(owner > 0 && pub > owner && window.LastIndexOf("#elif !DRIFTR_EXPERIMENTAL_CAPACITY", pub, StringComparison.Ordinal) > owner,
+            "Startup arms the owner preview's own lane in private builds and the public lane otherwise (never both; never in the probe build).");
+        string settings = File.ReadAllText(Path.Combine(root, "SettingsWindow.xaml.cs")) + File.ReadAllText(Path.Combine(root, "ResourceManagerWindow.Controls.cs"));
+        Check(System.Text.RegularExpressions.Regex.Matches(settings, @"MemoryOptimizationConsent\.Confirm\(").Count == 2,
+            "Settings and the Resource Manager both ask for confirmation before saving Balanced or Conservative.");
+
+        Func<Window?, string, string, bool> original = MemoryOptimizationConsent.Prompt;
+        var asked = new List<string>();
+        bool answer = false;
+        MemoryOptimizationConsent.Prompt = (_, title, body) => { asked.Add(title + "|" + body); return answer; };
+        try
+        {
+            Check(MemoryOptimizationConsent.Confirm(null, PolicyMode.Conservative, PolicyMode.Performance) &&
+                  MemoryOptimizationConsent.Confirm(null, PolicyMode.Balanced, PolicyMode.Balanced) && asked.Count == 0,
+                "Consent: Performance and the already-saved mode are never asked about.");
+            Check(!MemoryOptimizationConsent.Confirm(null, PolicyMode.Performance, PolicyMode.Conservative) && asked.Count == 1 &&
+                  asked[0].Contains("Conservative", StringComparison.Ordinal) && asked[0].Contains("working set", StringComparison.Ordinal) &&
+                  asked[0].Contains("never suspended", StringComparison.Ordinal) && !asked[0].Contains('%'),
+                "Consent: Conservative asks first (declined here: not saved); the question names the mode, working set vs committed memory and the safety rules, and no percentage.");
+            answer = true;
+            UiText.Instance.Language = UiLanguage.Portuguese;
+            Check(MemoryOptimizationConsent.Confirm(null, PolicyMode.Performance, PolicyMode.Balanced) && asked[^1].Contains("Equilibrado", StringComparison.Ordinal),
+                "Consent: Balanced asks in Portuguese too, and a confirmed answer allows saving.");
+        }
+        finally
+        {
+            UiText.Instance.Language = UiLanguage.English;
+            MemoryOptimizationConsent.Prompt = original;
+        }
+        foreach (UiLanguage language in new[] { UiLanguage.English, UiLanguage.Portuguese })
+        {
+            UiText.Instance.Language = language;
+            string[] keys = ["controls.memory.note", "controls.confirm.safety", "controls.Balanced.help", "controls.Conservative.help", "settings.memory.body"];
+            Check(keys.All(key => UiText.Instance[key].Length > 20 && !UiText.Instance[key].Contains('%')),
+                $"{language}: the memory optimization texts exist and promise no savings percentage.");
+        }
+        UiText.Instance.Language = UiLanguage.English;
     }
 #endif
 }
