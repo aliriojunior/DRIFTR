@@ -12,9 +12,9 @@
     <Company></Company>
     <Copyright></Copyright>
     <Description>Multi-session desktop browser.</Description>
-    <Version>2.1.1</Version>
-    <FileVersion>2.1.1.0</FileVersion>
-    <AssemblyVersion>2.1.1.0</AssemblyVersion>
+    <Version>2.2.0</Version>
+    <FileVersion>2.2.0.0</FileVersion>
+    <AssemblyVersion>2.2.0.0</AssemblyVersion>
     <ApplicationIcon>Assets\driftr.ico</ApplicationIcon>
   </PropertyGroup>
 
@@ -47,7 +47,7 @@
   </Target>
 
   <!--
-    The public release build (DRIFTR 2.1.1; 2.1.0, 2.0.1, 2.0.0 and 2.0.0-rc.1 before it). Pass it on the command line:
+    The public release build (DRIFTR 2.2.0; 2.1.1, 2.1.0, 2.0.1, 2.0.0 and 2.0.0-rc.1 before it). Pass it on the command line:
     dotnet publish PokeQuad.csproj -c Release -p:DriftrPublicRelease=true "-p:PublishProfile=<full path>\DRIFTR-2.0-win-x64.pubxml"
     A value set only in the publish profile arrives too late for these conditions; the installer validator
     rejects a payload built without DRIFTR_PUBLIC_RELEASE.
@@ -60,6 +60,21 @@
   <Target Name="ValidatePublicReleaseBuild" BeforeTargets="PrepareForBuild" Condition="'$(DriftrPublicRelease)' == 'true'">
     <Error Condition="'$(Configuration)' != 'Release' Or '$(DriftrExperimentalCapacity)' == 'true' Or '$(DriftrOwnerPreview)' == 'true'"
            Text="The public release requires a Release build without the owner preview or experimental fixture." />
+  </Target>
+
+  <!--
+    DRIFTR 2.2.0 updater end-to-end harness (tools/updater-e2e only). A separate test build that runs headless, reads a
+    loopback release feed, trusts a throwaway key and refuses to start without its isolated data root. It never ships:
+    it cannot be combined with the public release or the owner preview, and the installer validator rejects its markers.
+  -->
+  <PropertyGroup Condition="'$(DriftrUpdaterE2E)' == 'true'">
+    <DefineConstants>$(DefineConstants);DRIFTR_UPDATER_E2E</DefineConstants>
+    <OutputPath>bin\$(Configuration)-updatere2e\</OutputPath>
+    <IntermediateOutputPath>obj\$(Configuration)-updatere2e\</IntermediateOutputPath>
+  </PropertyGroup>
+  <Target Name="ValidateUpdaterE2EBuild" BeforeTargets="PrepareForBuild" Condition="'$(DriftrUpdaterE2E)' == 'true'">
+    <Error Condition="'$(DriftrPublicRelease)' == 'true' Or '$(DriftrOwnerPreview)' == 'true' Or '$(DriftrExperimentalCapacity)' == 'true'"
+           Text="The updater end-to-end harness is a separate test build; it cannot be a public release, owner preview or capacity build." />
   </Target>
 
   <ItemGroup>
@@ -81,5 +96,8 @@
     <Compile Remove="Tests\**\*.cs" />
     <Compile Remove="Diagnostics\RuntimeProbe\**\*.cs" />
     <None Remove="Tests\**\*" />
+    <!-- The offline update signing tool is a separate program; it never ships in DRIFTR. -->
+    <Compile Remove="tools\**\*.cs" />
+    <None Remove="tools\**\*" />
   </ItemGroup>
 </Project>

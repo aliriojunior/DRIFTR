@@ -75,7 +75,7 @@ public partial class MainWindow : Window
     private readonly SessionRestartDiagnosticsLogger? _restartDiagnostics;
     private readonly CancellationTokenSource _restartSamplingCancellation = new();
     private readonly CancellationTokenSource _updateCheckCancellation = new();
-    private readonly GitHubReleaseMetadataProvider _releaseProvider = new();
+    private readonly GitHubReleaseMetadataProvider _releaseProvider = new(releasesApi: Services.Updates.UpdateEndpoint.Current.ReleasesApi);
     private readonly UpdateChecker _updateChecker;
     private readonly Dictionary<int, DetachedBrowserWindow> _detachedWindows = [];
     private readonly Dictionary<int, DetachedWindowSettings> _savedDetachedBounds = [];
@@ -1958,6 +1958,7 @@ public partial class MainWindow : Window
             }
             _memoryDiagnostics?.Start();
             bool probe = string.Equals(Environment.GetEnvironmentVariable("DRIFTR_RUNTIME_PROBE"), "1", StringComparison.Ordinal);
+            if (!probe) ReportPendingUpdate();
             if (!probe) _ = CheckForUpdatesAsync(isManual: false);
             if (_libraryNotice is not null && !probe)
                 MessageBox.Show(this, _libraryNotice, "Game Library", MessageBoxButton.OK, MessageBoxImage.Information);
@@ -2034,6 +2035,8 @@ public partial class MainWindow : Window
         DateTimeOffset now = DateTimeOffset.UtcNow;
         if (!isManual && !UpdateChecker.ShouldCheckAutomatically(_settings.LastUpdateCheckUtc, now)) return;
         if (isManual && _updateCheckRunning) return;
+        // A download, a verified installer or a pending confirmation is shown as it is; no new check is needed.
+        if (isManual && UpdateWorkInProgress) { ShowUpdateDialog(activate: true); return; }
         if (isManual) _updateCheckRunning = true;
         try
         {
@@ -2045,26 +2048,23 @@ public partial class MainWindow : Window
             if (result.Status == UpdateCheckStatus.UpdateAvailable && result.Update is not null)
             {
                 string version = result.Update.Version.ToString();
-                if (!isManual && !UpdateChecker.ShouldNotifyAutomatically(_settings.LastNotifiedVersion, result.Update.Version)) return;
+                if (!isManual && !UpdateChecker.ShouldNotifyAutomatically(_settings.LastNotifiedVersion, result.Update.Version,
+                        _settings.UpdateRemindAfterUtc, now)) return;
                 _settings.LastNotifiedVersion = version;
+                _settings.UpdateRemindAfterUtc = null;
                 _settingsService.Save(_settings);
-                var dialog = new UpdateAvailableDialog(version, result.CurrentVersion.ToString()) { Owner = this };
-                if (dialog.ShowDialog() == true && UpdateChecker.IsOfficialReleaseUrl(result.Update.ReleasePage))
-                {
-                    Process.Start(new ProcessStartInfo(result.Update.ReleasePage.AbsoluteUri) { UseShellExecute = true });
-                }
+                // 2.2.0: a signed release is offered for download and in-place installation; otherwise the release page.
+                await OfferUpdateAsync(result, isManual);
             }
             else if (isManual && result.Status == UpdateCheckStatus.UpToDate)
             {
-                MessageBox.Show(this,
-                    $"You're up to date.\nDRIFTR {result.CurrentVersion} is the newest version available for your update channel.",
-                    "Check for Updates", MessageBoxButton.OK, MessageBoxImage.Information);
+                MessageBox.Show(this, string.Format(UiText.Instance["update.upToDate"], result.CurrentVersion),
+                    UiText.Instance["account.updates"], MessageBoxButton.OK, MessageBoxImage.Information);
             }
             else if (isManual)
             {
-                MessageBox.Show(this,
-                    "Couldn't check for updates right now.\nPlease check your internet connection and try again.",
-                    "Check for Updates", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show(this, UiText.Instance["update.checkFailed"], UiText.Instance["account.updates"],
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         }
         catch (OperationCanceledException) when (_shutdownStarted)
@@ -2073,9 +2073,8 @@ public partial class MainWindow : Window
         catch
         {
             if (isManual && !_shutdownStarted)
-                MessageBox.Show(this,
-                    "Couldn't check for updates right now.\nPlease check your internet connection and try again.",
-                    "Check for Updates", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show(this, UiText.Instance["update.checkFailed"], UiText.Instance["account.updates"],
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         finally
         {
@@ -2337,6 +2336,8 @@ public partial class MainWindow : Window
         SaveUiSettings(_uiSettings with { CollapsedGameIds = _sidebarModel.CollapsedGameIds.ToArray() });
         _settingsWindow?.Close();
         _resourceManagerWindow?.Close();
+        _updateDownloadCancellation?.Cancel();
+        _updateDialog?.Close();
         _restartSamplingCancellation.Cancel();
         _updateCheckCancellation.Cancel();
         _memoryDiagnostics?.Stop();
@@ -2357,6 +2358,9 @@ public partial class MainWindow : Window
         finally
         {
             foreach (BrowserPanel panel in _panelsByProfile.Values.ToArray()) panel.Dispose();
+            // An update the user confirmed starts only now, after every session has stopped and been saved.
+            LaunchPendingUpdate();
+            _updateService?.Dispose();
             _releaseProvider.Dispose(); _updateCheckCancellation.Dispose(); _shutdownComplete = true; Close();
         }
     }

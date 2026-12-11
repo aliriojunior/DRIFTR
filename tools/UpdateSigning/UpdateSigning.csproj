@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Offline signing tool for the DRIFTR update manifest. It never runs inside DRIFTR and is not part of the installer.
+    Private keys live only in a DPAPI-protected store outside every repository (see docs/updater-signing.md).
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <NuGetAudit>false</NuGetAudit>
+    <AssemblyName>driftr-update-signing</AssemblyName>
+    <RootNamespace>PokeQuad.UpdateSigning</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="8.0.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The exact format and verifier DRIFTR uses, so a manifest that signs here verifies in the app. -->
+    <Compile Include="..\..\Services\Updates\UpdateManifest.cs" Link="UpdateManifest.cs" />
+    <Compile Include="..\..\Models\SemanticVersion.cs" Link="SemanticVersion.cs" />
+  </ItemGroup>
+</Project>

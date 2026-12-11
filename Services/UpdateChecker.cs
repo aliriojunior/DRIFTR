@@ -18,9 +18,11 @@ public sealed class GitHubReleaseMetadataProvider : IReleaseMetadataProvider, ID
     private readonly HttpClient _client;
     private readonly bool _ownsClient;
     private readonly TimeSpan _timeout;
+    private readonly Uri _releasesApi;
 
-    public GitHubReleaseMetadataProvider(HttpClient? client = null, TimeSpan? timeout = null)
+    public GitHubReleaseMetadataProvider(HttpClient? client = null, TimeSpan? timeout = null, Uri? releasesApi = null)
     {
+        _releasesApi = releasesApi ?? AppConfig.UpdateReleasesApiUri;
         _ownsClient = client is null;
         _client = client ?? new HttpClient();
         _client.Timeout = Timeout.InfiniteTimeSpan;
@@ -31,7 +33,7 @@ public sealed class GitHubReleaseMetadataProvider : IReleaseMetadataProvider, ID
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(_timeout);
-        using var request = new HttpRequestMessage(HttpMethod.Get, AppConfig.UpdateReleasesApiUri);
+        using var request = new HttpRequestMessage(HttpMethod.Get, _releasesApi);
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
         request.Headers.UserAgent.ParseAdd($"DRIFTR/{UpdateChecker.CurrentVersionText}");
         request.Headers.Add("X-GitHub-Api-Version", AppConfig.GitHubApiVersion);
@@ -49,9 +51,28 @@ public sealed class GitHubReleaseMetadataProvider : IReleaseMetadataProvider, ID
                 !Uri.TryCreate(url.GetString(), UriKind.Absolute, out Uri? releaseUri)) continue;
             bool draft = item.TryGetProperty("draft", out JsonElement draftValue) && draftValue.ValueKind == JsonValueKind.True;
             bool prerelease = item.TryGetProperty("prerelease", out JsonElement prereleaseValue) && prereleaseValue.ValueKind == JsonValueKind.True;
-            releases.Add(new PublishedRelease(tag.GetString()!, draft, prerelease, releaseUri));
+            releases.Add(new PublishedRelease(tag.GetString()!, draft, prerelease, releaseUri, ParseAssets(item)));
         }
         return releases;
+    }
+
+    // Only well-formed entries are kept; whether an asset is acceptable is decided later against the signed manifest.
+    private static IReadOnlyList<ReleaseAsset> ParseAssets(JsonElement release)
+    {
+        if (!release.TryGetProperty("assets", out JsonElement assets) || assets.ValueKind != JsonValueKind.Array) return [];
+        var result = new List<ReleaseAsset>();
+        foreach (JsonElement asset in assets.EnumerateArray().Take(50))
+        {
+            if (asset.ValueKind != JsonValueKind.Object ||
+                !asset.TryGetProperty("name", out JsonElement name) || name.ValueKind != JsonValueKind.String ||
+                !asset.TryGetProperty("size", out JsonElement size) || !size.TryGetInt64(out long bytes) ||
+                !asset.TryGetProperty("browser_download_url", out JsonElement url) || url.ValueKind != JsonValueKind.String ||
+                !Uri.TryCreate(url.GetString(), UriKind.Absolute, out Uri? downloadUri)) continue;
+            string state = asset.TryGetProperty("state", out JsonElement stateValue) && stateValue.ValueKind == JsonValueKind.String
+                ? stateValue.GetString()! : string.Empty;
+            result.Add(new ReleaseAsset(name.GetString()!, bytes, downloadUri, state));
+        }
+        return result;
     }
 
     public void Dispose()
@@ -109,7 +130,7 @@ public sealed class UpdateChecker(IReleaseMetadataProvider provider)
         .Where(item => current.IsPrerelease || (!item.Release.IsPrerelease && !item.Parsed!.IsPrerelease))
         .Where(item => IsOfficialReleaseUrl(item.Release.HtmlUrl))
         .OrderByDescending(item => item.Parsed)
-        .Select(item => new AvailableUpdate(item.Parsed!, item.Release.HtmlUrl))
+        .Select(item => new AvailableUpdate(item.Parsed!, item.Release.HtmlUrl, item.Release.TagName, item.Release.Assets))
         .FirstOrDefault();
 
     public static bool IsOfficialReleaseUrl(Uri uri)
@@ -125,6 +146,13 @@ public sealed class UpdateChecker(IReleaseMetadataProvider provider)
 
     public static bool ShouldNotifyAutomatically(string? lastNotifiedVersion, SemanticVersion availableVersion) =>
         !string.Equals(lastNotifiedVersion, availableVersion.ToString(), StringComparison.OrdinalIgnoreCase);
+
+    public static TimeSpan ReminderDelay { get; } = TimeSpan.FromHours(24);
+
+    /// <summary>A new version is offered once; "Remind me later" offers the same version again after <see cref="ReminderDelay"/>.</summary>
+    public static bool ShouldNotifyAutomatically(string? lastNotifiedVersion, SemanticVersion availableVersion,
+        DateTimeOffset? remindAfterUtc, DateTimeOffset nowUtc) =>
+        ShouldNotifyAutomatically(lastNotifiedVersion, availableVersion) || (remindAfterUtc is { } remind && nowUtc >= remind);
 
     private static SemanticVersion ParseFallback()
     {

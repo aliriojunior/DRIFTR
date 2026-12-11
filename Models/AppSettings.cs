@@ -23,6 +23,8 @@ public sealed class AppSettings
     public int[] AccountAccentIndexes { get; set; } = [0, 1, 2, 3];
     public DateTimeOffset? LastUpdateCheckUtc { get; set; }
     public string? LastNotifiedVersion { get; set; }
+    /// <summary>"Remind me later" (2.2.0): the automatic check offers the same version again only after this time.</summary>
+    public DateTimeOffset? UpdateRemindAfterUtc { get; set; }
 }
 
 public sealed class DetachedWindowSettings

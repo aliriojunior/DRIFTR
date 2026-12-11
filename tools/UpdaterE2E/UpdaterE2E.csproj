@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Isolated end-to-end driver for the DRIFTR in-app updater (see tools/updater-e2e/README.md). Never shipped. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <NuGetAudit>false</NuGetAudit>
+    <AssemblyName>driftr-updater-e2e</AssemblyName>
+    <RootNamespace>PokeQuad.UpdaterE2E</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\..\Services\Updates\UpdateManifest.cs" Link="UpdateManifest.cs" />
+    <Compile Include="..\..\Models\SemanticVersion.cs" Link="SemanticVersion.cs" />
+  </ItemGroup>
+</Project>

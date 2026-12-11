@@ -83,6 +83,7 @@ try
     TestUpdateStatePersistence(Path.Combine(root, "update-state"));
     await TestUpdateNetworkBehaviorAsync();
     await TestUpdateStartupIndependenceAsync();
+    await UpdaterTests.RunAsync(Path.Combine(root, "updater"));
     TestMemoryGrowthAnalysis();
     TestMemoryDiagnosticsLogger(Path.Combine(root, "memory-logger"));
     TestEntitlements();
@@ -219,7 +220,7 @@ static async Task TestUpdateNetworkBehaviorAsync()
         Assert(captured.RequestUri == AppConfig.UpdateReleasesApiUri && captured.Headers.Authorization is null,
             "Update requests use only the configured public releases endpoint without authentication.");
         Assert(captured.Headers.Accept.Any(value => value.MediaType == "application/vnd.github+json") &&
-               captured.Headers.UserAgent.ToString() == "DRIFTR/2.1.1" &&
+               captured.Headers.UserAgent.ToString() == "DRIFTR/2.2.0" &&
                captured.Headers.Contains("X-GitHub-Api-Version"),
             "Update requests send the required GitHub REST headers.");
     }

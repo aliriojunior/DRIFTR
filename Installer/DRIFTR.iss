@@ -1,7 +1,7 @@
 #define MyAppName "DRIFTR"
-#define MyAppVersion "2.1.1"
-#define MyFileVersion "2.1.1.0"
-#define MyPayloadDir "..\artifacts\DRIFTR-2.1.1-win-x64"
+#define MyAppVersion "2.2.0"
+#define MyFileVersion "2.2.0.0"
+#define MyPayloadDir "..\artifacts\DRIFTR-2.2.0-win-x64"
 #define MyAppPublisher "DRIFTR"
 #define MyAppExeName "DRIFTR.exe"
 
@@ -56,7 +56,18 @@ Source: "{#MyPayloadDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdi
 Name: "{group}\DRIFTR"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\{#MyAppExeName}"; AppUserModelID: "DRIFTR.Desktop"
 Name: "{autodesktop}\DRIFTR"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\{#MyAppExeName}"; AppUserModelID: "DRIFTR.Desktop"; Tasks: desktopicon
 
+[Run]
+; In-app update only (DRIFTR 2.2.0+): DRIFTR starts this installer with /SILENT /DRIFTRRELAUNCH=1 after closing itself,
+; and this entry reopens it once the upgrade has succeeded. Interactive installs are unchanged (skipifnotsilent), and a
+; silent install without /DRIFTRRELAUNCH=1 never starts DRIFTR. Per-user setup: it runs as the same user, unelevated.
+Filename: "{app}\{#MyAppExeName}"; Parameters: "--after-update"; Flags: nowait postinstall skipifnotsilent; Check: RelaunchRequested
+
 [Code]
+function RelaunchRequested: Boolean;
+begin
+  Result := ExpandConstant('{param:DRIFTRRELAUNCH|0}') = '1';
+end;
+
 function IsDirectInstallPath(Path: String): Boolean;
 var
   Parent: String;

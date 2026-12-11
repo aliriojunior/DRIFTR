@@ -1,11 +1,11 @@
 [CmdletBinding()]
 param()
 
-# Validates the public DRIFTR 2.1.1 payload and installer definition before compilation.
+# Validates the public DRIFTR 2.2.0 payload and installer definition before compilation.
 $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path -Parent $PSScriptRoot
-$versionExpected = '2.1.1'
-$fileVersion = '2.1.1.0'
+$versionExpected = '2.2.0'
+$fileVersion = '2.2.0.0'
 $payloadName = "DRIFTR-$versionExpected-win-x64"
 $profileName = 'DRIFTR-2.0-win-x64'
 $scriptPath = Join-Path $PSScriptRoot 'DRIFTR.iss'
@@ -48,6 +48,13 @@ Assert-True ($definition -match '(?m)^PrivilegesRequired=lowest\r?$') 'Installer
 Assert-True ($definition -notmatch '(?im)^\s*\[(UninstallDelete|InstallDelete|Dirs)\]') 'Installer cannot manage user data.'
 Assert-True ($definition -notmatch '(?i)\\DRIFTR\\Profiles|\\RyVex') 'Installer cannot reference browser or legacy data paths.'
 Assert-True ($definition -match '(?m)^CloseApplicationsFilter=\{#MyAppExeName\}\r?$') 'Application-only restart handling is missing.'
+# DRIFTR 2.2.0 in-app update: one [Run] entry, used only by a silent install that DRIFTR started with /DRIFTRRELAUNCH=1.
+$runEntries = @([regex]::Matches($definition, '(?m)^Filename: .*$'))
+Assert-True ($runEntries.Count -eq 1 -and
+    $runEntries[0].Value.Contains('Flags: nowait postinstall skipifnotsilent; Check: RelaunchRequested') -and
+    $runEntries[0].Value.Contains('"{app}\{#MyAppExeName}"') -and
+    $definition.Contains("ExpandConstant('{param:DRIFTRRELAUNCH|0}') = '1'")) `
+    'The in-app update relaunch entry is missing or not limited to /DRIFTRRELAUNCH=1 silent installs.'
 
 $payloadFiles = @(Get-ChildItem -LiteralPath $payloadRoot -File -Recurse)
 Assert-True ($payloadFiles.Count -gt 0) 'Final payload is empty.'
@@ -103,7 +110,8 @@ foreach ($marker in 'DRIFTR_EXPERIMENTAL_CAPACITY', 'DRIFTR_EXPERIMENTAL_MEMORY_
     Assert-True (-not $binary.Contains($marker)) "Synthetic entry point appears in the payload: $marker"
 }
 # Only builds without DRIFTR_PUBLIC_RELEASE read these development overrides; their absence proves the public build.
-foreach ($marker in 'DRIFTR_DATA_ROOT', 'DRIFTR_PROBE_URL') {
+foreach ($marker in 'DRIFTR_DATA_ROOT', 'DRIFTR_PROBE_URL', 'DRIFTR_UPDATE_TEST_FEED_PORT', 'DRIFTR_UPDATE_TEST_PUBLIC_KEY',
+    'DRIFTR_UPDATE_TEST_UNINSTALL_KEY', 'DRIFTR_UPDATE_E2E_RESULT') {
     Assert-True (-not $binary.Contains($marker)) "The payload was not built as the public release (found $marker)."
 }
 Write-Host "PASS: $profileName is Release, self-contained, win-x64, public-release, and uses the correct output directory."

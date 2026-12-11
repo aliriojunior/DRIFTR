@@ -1,0 +1,10 @@
+DRIFTR 2.2.0 brings updates inside the app.
+
+- When a new version is out, DRIFTR shows what changed, the download size and both version numbers. Choose Download and install, or Remind me later.
+- The download runs in the background while you keep playing, and you can cancel it at any time.
+- Before anything runs, DRIFTR checks the installer against the release's signed update manifest (exact size and SHA-256). A file that doesn't match is deleted.
+- Nothing is installed until you confirm. DRIFTR tells you how many sessions will close, then closes, updates itself in place and reopens.
+- Your games, accounts, settings and device stay as they are.
+- Check any time from Settings → Check for updates.
+
+The installer still has no code-signing certificate, so Windows SmartScreen may ask you to confirm the first time. That is expected. You can always download the installer manually from the release page and compare its SHA-256 with the one published on getdriftr.com.

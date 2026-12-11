@@ -15,6 +15,15 @@ public partial class App : Application
 
     static App() => Presentation.NativeChrome.Register();
 
+    /// <summary>Passed by the installer's [Run] entry (and by DRIFTR itself if an update could not start).</summary>
+    public const string AfterUpdateArgument = "--after-update";
+
+    private static async Task WaitForPreviousInstanceAsync()
+    {
+        for (int attempt = 0; attempt < 120 && Services.Updates.UpdateInstallLocation.OtherInstancesOfThisInstallation() > 0; attempt++)
+            await Task.Delay(250);
+    }
+
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
@@ -32,6 +41,15 @@ public partial class App : Application
             string.Equals(System.Reflection.Assembly.GetEntryAssembly()?.GetName().Name,
                 "DRIFTR.MemoryRuntimeProbe", StringComparison.Ordinal))
             return;
+        // Started by the installer after an in-app update: the previous DRIFTR process may still be finishing its exit.
+        // Wait for it (bounded), so the reopened window never runs beside the closing one.
+        if (e.Args.Contains(AfterUpdateArgument, StringComparer.Ordinal)) await WaitForPreviousInstanceAsync();
+#if DRIFTR_UPDATER_E2E
+        // The updater end-to-end harness build has no user interface and never migrates or opens user data.
+        Shutdown(await Services.Updates.UpdaterE2EHarness.RunAsync(e.Args));
+        return;
+#pragma warning disable CS0162 // The rest of startup is intentionally unreachable in the harness build.
+#endif
         DataMigrationService.MigrateLegacyDataIfNeeded();
 #endif
         _apiClient = new LicensingApiClient();
