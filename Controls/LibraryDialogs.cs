@@ -1,9 +1,10 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Automation;
 using System.Windows.Input;
 using System.Windows.Media;
 using PokeQuad.Library;
+using PokeQuad.Presentation;
 
 namespace PokeQuad.Controls;
 
@@ -33,18 +34,19 @@ public sealed class GameEditorDialog : Window
         AutomationProperties.SetAutomationId(_url, "GameUrl");
 
         var panel = new StackPanel { Margin = new Thickness(18) };
-        panel.Children.Add(Label("Game name"));
+        UiText text = UiText.Instance;
+        panel.Children.Add(Label(text["library.game.name"]));
         panel.Children.Add(_name);
-        panel.Children.Add(Label(addressOptional ? "Start address (leave empty for DRIFTR's home page)" : "Start address (http or https)"));
+        panel.Children.Add(Label(text["library.game.address"]));
         panel.Children.Add(_url);
-        panel.Children.Add(Label("Colour"));
+        panel.Children.Add(Label(text["library.game.colour"]));
         for (int index = 0; index < LibraryRules.ColorCount; index++)
         {
             int value = index;
             var swatch = new Button
             {
                 Width = 22, Height = 22, Margin = new Thickness(0, 0, 6, 0), Padding = new Thickness(0),
-                Background = GameColorConverter.For(index), ToolTip = $"Colour {index + 1}"
+                Background = GameColorConverter.For(index), ToolTip = text.Format("library.game.colourN", index + 1)
             };
             swatch.Click += (_, _) => { ColorIndex = value; UpdateSwatches(); };
             _swatches.Children.Add(swatch);
@@ -52,7 +54,7 @@ public sealed class GameEditorDialog : Window
         panel.Children.Add(_swatches);
         panel.Children.Add(new TextBlock
         {
-            Text = "DRIFTR opens this address in each account's own browser profile. It never stores game passwords.",
+            Text = text["library.game.note"],
             Foreground = (Brush)Application.Current.FindResource("MutedTextBrush"), FontSize = 10, TextWrapping = TextWrapping.Wrap,
             MaxWidth = 340, Margin = new Thickness(0, 10, 0, 0)
         });
@@ -79,11 +81,11 @@ public sealed class GameEditorDialog : Window
 
     private void Save()
     {
-        if (!LibraryRules.TryNormalizeName(_name.Text, out string name, out string nameError)) { _error.Text = nameError; return; }
+        if (!LibraryRules.TryNormalizeName(_name.Text, out string name, out string nameError)) { _error.Text = LibraryText.Error(nameError); return; }
         string? url = null;
         if (!(_addressOptional && string.IsNullOrWhiteSpace(_url.Text)))
         {
-            if (!LibraryRules.TryNormalizeUrl(_url.Text, out string normalized, out string urlError)) { _error.Text = urlError; return; }
+            if (!LibraryRules.TryNormalizeUrl(_url.Text, out string normalized, out string urlError)) { _error.Text = LibraryText.Error(urlError); return; }
             url = normalized;
         }
         GameName = name;
@@ -100,9 +102,9 @@ public sealed class GameEditorDialog : Window
     internal static StackPanel Buttons(Action save, Window window)
     {
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 14, 0, 0) };
-        var ok = new Button { Content = "Save", MinWidth = 76, IsDefault = true };
+        var ok = new Button { Content = UiText.Instance["library.save"], MinWidth = 76, IsDefault = true };
         ok.Click += (_, _) => save();
-        var cancel = new Button { Content = "Cancel", MinWidth = 76, IsCancel = true };
+        var cancel = new Button { Content = UiText.Instance["library.cancel"], MinWidth = 76, IsCancel = true, Margin = new Thickness(6, 0, 0, 0) };
         buttons.Children.Add(ok);
         buttons.Children.Add(cancel);
         return buttons;
@@ -131,7 +133,7 @@ public sealed class AccountNameDialog : Window
         panel.Children.Add(_name);
         panel.Children.Add(new TextBlock
         {
-            Text = "The account signs in inside its own browser profile. DRIFTR never asks for or stores game passwords.",
+            Text = UiText.Instance["library.account.note"],
             Foreground = (Brush)Application.Current.FindResource("MutedTextBrush"), FontSize = 10, TextWrapping = TextWrapping.Wrap,
             MaxWidth = 320, Margin = new Thickness(0, 8, 0, 0)
         });
@@ -146,7 +148,7 @@ public sealed class AccountNameDialog : Window
 
     private void Save()
     {
-        if (!LibraryRules.TryNormalizeName(_name.Text, out string name, out string error)) { _error.Text = error; return; }
+        if (!LibraryRules.TryNormalizeName(_name.Text, out string name, out string error)) { _error.Text = LibraryText.Error(error); return; }
         AccountName = name;
         DialogResult = true;
     }

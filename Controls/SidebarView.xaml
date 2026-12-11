@@ -288,7 +288,7 @@
                     </Border>
                     <Border Margin="10,4,10,8" Padding="12,10" CornerRadius="{StaticResource Radius.Card}" BorderThickness="1"
                             BorderBrush="{StaticResource Brush.Stroke}" Background="{StaticResource Brush.Raised}"
-                            Visibility="{Binding HasUserGames, Converter={StaticResource InverseBoolToVisibility}}"
+                            Visibility="{Binding HasGames, Converter={StaticResource InverseBoolToVisibility}}"
                             AutomationProperties.AutomationId="EmptyLibraryHint">
                         <StackPanel>
                             <TextBlock Text="{p:T sidebar.empty.title}" FontWeight="SemiBold" FontSize="{StaticResource Type.Body}" Foreground="{StaticResource Brush.Text}"/>

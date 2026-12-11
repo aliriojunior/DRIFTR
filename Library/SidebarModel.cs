@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using PokeQuad.Presentation;
@@ -200,7 +200,7 @@ public sealed class SidebarModel : INotifyPropertyChanged
     private IReadOnlyList<CapacitySegment> _segments = [];
     private double _usageFraction;
     private bool _limitReached;
-    private bool _hasUserGames;
+    private bool _hasGames;
 
     public ObservableCollection<SidebarRow> Rows { get; } = [];
     public SidebarAccountRow? FindAccountRow(string id) => _rows.GetValueOrDefault("profile:" + id) as SidebarAccountRow;
@@ -225,7 +225,8 @@ public sealed class SidebarModel : INotifyPropertyChanged
     public int RunningBrowsers { get => _runningBrowsers; private set => Set(ref _runningBrowsers, value); }
     public double UsageFraction { get => _usageFraction; private set => Set(ref _usageFraction, value); }
     public bool LimitReached { get => _limitReached; private set => Set(ref _limitReached, value); }
-    public bool HasUserGames { get => _hasUserGames; private set => Set(ref _hasUserGames, value); }
+    /// <summary>False for an empty library (a new installation, or every game removed): the sidebar invites the first game.</summary>
+    public bool HasGames { get => _hasGames; private set => Set(ref _hasGames, value); }
     /// <summary>
     /// No session is open but the library has accounts: the sidebar explains how to start one (▶, double-click, Enter,
     /// menu). It disappears as soon as any session is open. Presentation only.
@@ -261,7 +262,7 @@ public sealed class SidebarModel : INotifyPropertyChanged
         if (!segments.SequenceEqual(Segments)) Segments = segments;
         UsageFraction = sessions.Limit <= 0 ? 0 : Math.Min(1.0, (double)sessions.Active / sessions.Limit);
         LimitReached = sessions.Active >= sessions.Limit;
-        HasUserGames = library.Games.Any(game => !game.IsBuiltIn);
+        HasGames = library.Games.Count > 0;
         ShowStartHint = sessions.Active == 0 && library.Profiles.Count > 0;
         Resources.SetSessions(sessions.Counts);
 
@@ -274,7 +275,7 @@ public sealed class SidebarModel : INotifyPropertyChanged
             row.Name = game.DisplayName;
             row.ColorIndex = game.ColorIndex;
             row.IsBuiltIn = game.IsBuiltIn;
-            row.Address = game.StartUrl ?? "DRIFTR home page";
+            row.Address = game.StartUrl ?? Config.AppConfig.BrowserHomeUrl; // the built-in game without a stored address
             row.IsExpanded = IsExpanded(game.Id);
             int open = profiles.Count(profile => SidebarStates.HoldsCapacity(sessions.Status(profile.Id)));
             row.Summary = profiles.Count == 0 ? "No accounts yet" : $"{open} of {profiles.Count} open";

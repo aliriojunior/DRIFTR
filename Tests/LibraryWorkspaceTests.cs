@@ -1,6 +1,7 @@
-using System.Text;
+﻿using System.Text;
 using PokeQuad.Library;
 using PokeQuad.Models;
+using PokeQuad.Presentation;
 using PokeQuad.Resources;
 using PokeQuad.Sessions;
 using static DynamicSessionTests;
@@ -32,6 +33,10 @@ static class LibraryWorkspaceTests
         TestStoreRefusesLostUpdatesAcrossProcesses(Path.Combine(root, "store-conflict"));
         TestStoreTransientLockIsNotDamage(Path.Combine(root, "store-locked"));
         TestLegacyMappingLeavesAccountsUntouched(Path.Combine(root, "legacy"));
+        TestFreshInstallStartsEmpty(Path.Combine(root, "fresh"));
+        TestUpgradeKeepsEveryGame(Path.Combine(root, "upgrade"));
+        TestLibraryErrorsAreLocalized();
+        TestEmptySidebarModel(Path.Combine(root, "sidebar-empty"));
         await TestWorkspacePositionsAsync(Path.Combine(root, "workspace-positions"));
         await TestWorkspaceFailureAndRetryAsync(Path.Combine(root, "workspace-failure"));
         await TestWorkspaceEntitlementCannotBeBypassedAsync(Path.Combine(root, "workspace-entitlement"));
@@ -109,7 +114,7 @@ static class LibraryWorkspaceTests
         var library = new GameLibrary(LegacyLibraryMapping.CreateInitial(null));
         Check(library.Games.Count == 1 && library.Games[0].IsBuiltIn && library.Profiles.Count == 4 &&
               library.Profiles.All(profile => profile.LegacySlot is not null),
-            "A new library holds the built-in game with the four DRIFTR 1.x accounts.");
+            "A DRIFTR 1.x library holds the built-in game with the four DRIFTR 1.x accounts.");
 
         LibraryGame alpha = library.AddGame("Alpha", "https://alpha.example/", 2);
         LibraryGame beta = library.AddGame("Beta", "beta.example/start", 3);
@@ -134,9 +139,10 @@ static class LibraryWorkspaceTests
         library.MoveGame(library.Games[0].Id, -5);
         Check(library.Games.Select(game => game.Order).SequenceEqual([0, 1, 2]), "Moving past the ends is harmless.");
 
-        DynamicSessionTests.AssertThrows<LibraryException>(() => library.RemoveGame(LibraryRules.BuiltInGameId, _ => false));
         DynamicSessionTests.AssertThrows<LibraryException>(() => library.RemoveProfile(SavedProfile.LegacyId(1), _ => false));
-        Check(library.Profiles.Count == 7, "The built-in game and DRIFTR 1.x accounts cannot be removed.");
+        DynamicSessionTests.AssertThrows<LibraryException>(() => library.RemoveGame(LibraryRules.BuiltInGameId, id => id == SavedProfile.LegacyId(2)));
+        Check(library.Profiles.Count == 7 && library.FindGame(LibraryRules.BuiltInGameId) is not null,
+            "A DRIFTR 1.x account cannot be removed on its own, nor its game while one of its accounts runs.");
         DynamicSessionTests.AssertThrows<LibraryException>(() => library.RemoveProfile(three.Id, id => id == three.Id));
         DynamicSessionTests.AssertThrows<LibraryException>(() => library.RemoveGame(beta.Id, id => id == three.Id));
         Check(library.FindProfile(three.Id) is not null && library.FindGame(beta.Id) is not null,
@@ -154,6 +160,11 @@ static class LibraryWorkspaceTests
         library.SetPreferences(new LibraryPreferences(PerformanceMode.Conservative, MemoryBudgetPreset.Gb4, 6144));
         Check(library.Preferences is { PerformanceMode: PerformanceMode.Conservative, CustomBudgetMb: 6144 },
             "Performance and budget preferences are validated and stored (prepared only: nothing acts on them).");
+
+        IReadOnlyList<LibraryProfile> legacyRemoved = library.RemoveGame(LibraryRules.BuiltInGameId, _ => false);
+        Check(legacyRemoved.Count == 4 && legacyRemoved.All(profile => profile.LegacySlot is not null) && library.Games.Count == 1 &&
+              library.Profiles.Count == 1 && library.Games[0].Id == beta.Id,
+            "2.1.1: the built-in game is the user's to remove; its four 1.x accounts leave the library with it (browser data is not touched).");
         Check(LibraryPreferences.Default is { PerformanceMode: PerformanceMode.Balanced, MemoryBudget: MemoryBudgetPreset.Automatic },
             "The default preference is Balanced with an Automatic budget.");
     }
@@ -178,7 +189,8 @@ static class LibraryWorkspaceTests
             ("dangerous address", good with { Games = [.. good.Games, game with { StartUrl = "javascript:alert(1)" }] }),
             ("local file address", good with { Games = [.. good.Games, game with { StartUrl = "file:///C:/x.html" }] }),
             ("user game without address", good with { Games = [.. good.Games, game with { StartUrl = null }] }),
-            ("missing built-in game", good with { Games = good.Games.Where(item => !item.IsBuiltIn).ToArray(), Profiles = [] }),
+            ("legacy accounts without the built-in game", good with { Games = good.Games.Where(item => !item.IsBuiltIn).ToArray() }),
+            ("a user game marked built in", good with { Games = [.. good.Games, game with { IsBuiltIn = true }] }),
             ("legacy slot mismatch", good with { Profiles = good.Profiles.Select(item => item.LegacySlot == 2 ? item with { LegacySlot = 3 } : item).ToArray() }),
             ("legacy account moved to another game", good with { Games = [.. good.Games, game], Profiles = good.Profiles.Select(item => item.LegacySlot == 1 ? item with { GameId = "g-alpha" } : item).ToArray() }),
             ("fake legacy id", good with { Games = [.. good.Games, game], Profiles = [.. good.Profiles, profile with { Id = "legacy-account-9" }] }),
@@ -442,6 +454,192 @@ static class LibraryWorkspaceTests
                          Enumerable.Range(1, 4).All(slot => Directory.GetLastWriteTimeUtc(Folder(slot)) == folderTimes[slot - 1]) &&
                          Directory.GetDirectories(profiles).Select(Path.GetFileName).Order().SequenceEqual(["Account1", "Account2", "Account3", "Account4"]);
         Check(untouched, "Loading, mapping and saving the library never creates, moves, renames or writes inside the AccountN folders.");
+    }
+
+    // ---------------------------------------------------------------- 2.1.1: game-agnostic first launch
+
+    static LibraryLoadResult LoadFresh(GameLibraryStore store, string profilesRoot) =>
+        store.Load(() => LegacyLibraryMapping.CreateInitial(null,
+                LegacyLibraryMapping.HasLegacyBrowserData(slot => Path.Combine(profilesRoot, $"Account{slot}"))),
+            snapshot => LegacyLibraryMapping.EnsureCompatible(snapshot, null));
+
+    static bool IsValid(GameLibrarySnapshot snapshot)
+    {
+        try { GameLibrary.Validate(snapshot); return true; }
+        catch (LibraryException) { return false; }
+    }
+
+    static string LibraryFileText(string appData) => File.ReadAllText(NewStore(appData).FilePath);
+
+    static void TestFreshInstallStartsEmpty(string root)
+    {
+        string profiles = Path.Combine(root, "Profiles");
+        Check(!LegacyLibraryMapping.HasLegacyBrowserData(slot => Path.Combine(profiles, $"Account{slot}")) && !Directory.Exists(profiles),
+            "Without 1.x account folders there is no legacy browser data, and checking creates nothing.");
+
+        GameLibrarySnapshot empty = LegacyLibraryMapping.CreateInitial(null, hasLegacyBrowserData: false);
+        Check(empty.Games.Count == 0 && empty.Profiles.Count == 0 && IsValid(empty),
+            "A genuinely fresh installation starts with an empty, valid game library.");
+        Check(ReferenceEquals(LegacyLibraryMapping.EnsureCompatible(empty, null), empty),
+            "An empty library is never given the legacy default game back.");
+        Check(GameLibraryStore.SchemaVersionFor(empty) == GameLibraryStore.CurrentSchemaVersion &&
+              GameLibraryStore.SchemaVersionFor(LegacyLibraryMapping.CreateInitial(null)) == GameLibraryStore.BuiltInCompatibleSchemaVersion,
+            "A library without the built-in game is schema 2; one with it stays schema 1 (readable by DRIFTR 2.0-2.1.0).");
+
+        string appData = Path.Combine(root, "AppData");
+        LibraryLoadResult created = LoadFresh(NewStore(appData), profiles);
+        Check(created.Status == LibraryLoadStatus.Created && created.CanSave && created.Snapshot.Games.Count == 0 &&
+              LibraryFileText(appData).Contains("\"schemaVersion\": 2"),
+            "Fresh install: library.json is created empty (schema 2).");
+        LibraryLoadResult restarted = LoadFresh(NewStore(appData), profiles);
+        Check(restarted.Status == LibraryLoadStatus.Loaded && restarted.Snapshot.Games.Count == 0 && restarted.Snapshot.Profiles.Count == 0,
+            "Restarting with an intentionally empty library keeps it empty.");
+
+        // First game and first account, then a restart.
+        var library = new GameLibrary(restarted.Snapshot);
+        LibraryGame first = library.AddGame("My Game", "https://my-game.example/play");
+        LibraryProfile account = library.AddProfile(first.Id, "Main");
+        Check(account.LegacySlot is null && account.StorageKey != "legacy-1" && IsValid(library.ToSnapshot()),
+            "The first account of a user game gets its own library storage, never a 1.x slot.");
+        NewStore(appData).SaveNow(library.ToSnapshot());
+        GameLibrarySnapshot reloaded = LoadFresh(NewStore(appData), profiles).Snapshot;
+        Check(Canonical(reloaded) == Canonical(library.ToSnapshot()) && reloaded.Games.Single().Id == first.Id &&
+              reloaded.Games.Single().StartUrl == "https://my-game.example/play",
+            "The first game and account survive a restart with the same stable ids and address.");
+
+        // Editing keeps identity; several games; deleting every game.
+        library = new GameLibrary(reloaded);
+        library.UpdateGame(first.Id, "Renamed Game", "https://renamed.example/", first.ColorIndex);
+        LibraryGame second = library.AddGame("Second", "https://second.example/");
+        library.AddProfile(second.Id, "Alt");
+        NewStore(appData).SaveNow(library.ToSnapshot());
+        reloaded = LoadFresh(NewStore(appData), profiles).Snapshot;
+        LibraryGame renamed = reloaded.Games.Single(game => game.Id == first.Id);
+        Check(renamed.DisplayName == "Renamed Game" && renamed.StartUrl == "https://renamed.example/" &&
+              reloaded.Profiles.Any(profile => profile.Id == account.Id && profile.GameId == first.Id && profile.StorageKey == account.StorageKey) &&
+              reloaded.Games.Count == 2,
+            "Editing a game's name and address keeps its id and its accounts' storage; several games reload together.");
+
+        library = new GameLibrary(reloaded);
+        foreach (LibraryGame game in library.Games.ToArray()) library.RemoveGame(game.Id, _ => false);
+        NewStore(appData).SaveNow(library.ToSnapshot());
+        reloaded = LoadFresh(NewStore(appData), profiles).Snapshot;
+        Check(reloaded.Games.Count == 0 && reloaded.Profiles.Count == 0,
+            "Deleting every game leaves an empty library after restart; nothing is recreated.");
+
+        // A damaged file without a backup is rebuilt empty, not as the legacy game.
+        GameLibraryStore store = NewStore(appData);
+        File.WriteAllText(store.FilePath, "{ damaged");
+        if (File.Exists(store.BackupPath)) File.Delete(store.BackupPath);
+        LibraryLoadResult rebuilt = LoadFresh(NewStore(appData), profiles);
+        Check(rebuilt.Status == LibraryLoadStatus.RebuiltAfterDamage && rebuilt.Snapshot.Games.Count == 0 && rebuilt.PreservedFiles.Count == 1,
+            "A damaged library on a fresh install is set aside and rebuilt empty (no legacy game).");
+        Check(!Directory.Exists(profiles), "None of this creates 1.x account folders.");
+    }
+
+    static void TestUpgradeKeepsEveryGame(string root)
+    {
+        // Upgrading from DRIFTR 1.x: the AccountN folders exist, so the 1.x accounts are mapped as before.
+        string profiles = Path.Combine(root, "Profiles");
+        Directory.CreateDirectory(Path.Combine(profiles, "Account2"));
+        Check(LegacyLibraryMapping.HasLegacyBrowserData(slot => Path.Combine(profiles, $"Account{slot}")),
+            "Any 1.x account folder counts as existing browser data.");
+        string appData = Path.Combine(root, "AppData");
+        LibraryLoadResult fromOneX = LoadFresh(NewStore(appData), profiles);
+        Check(fromOneX.Snapshot.Games.Single().Id == LibraryRules.BuiltInGameId && fromOneX.Snapshot.Profiles.Count == 4 &&
+              fromOneX.Snapshot.Profiles.All(profile => profile.LegacySlot is not null) &&
+              LibraryFileText(appData).Contains("\"schemaVersion\": 1"),
+            "Upgrade from 1.x: the built-in game and its four accounts are kept, in a schema 1 file.");
+
+        // Upgrading from DRIFTR 2.x: an existing schema 1 library (built-in game, user games) loads unchanged.
+        var library = new GameLibrary(fromOneX.Snapshot);
+        library.UpdateGame(LibraryRules.BuiltInGameId, "Main game", null, 2);
+        LibraryGame user = library.AddGame("User", "https://user.example/");
+        LibraryProfile userProfile = library.AddProfile(user.Id, "U1");
+        NewStore(appData).SaveNow(library.ToSnapshot());
+        string before = LibraryFileText(appData);
+        LibraryLoadResult upgraded = LoadFresh(NewStore(appData), profiles);
+        Check(upgraded.Status == LibraryLoadStatus.Loaded && Canonical(upgraded.Snapshot) == Canonical(library.ToSnapshot()) &&
+              LibraryFileText(appData) == before,
+            "Upgrade from 2.x: every game, account, colour and Main game setting loads unchanged and the file is not rewritten.");
+
+        // Removing the built-in game is allowed, removes only its accounts and is never undone.
+        library = new GameLibrary(upgraded.Snapshot);
+        library.RemoveGame(LibraryRules.BuiltInGameId, _ => false);
+        Check(library.Games.Single().Id == user.Id && library.Profiles.Single().Id == userProfile.Id && IsValid(library.ToSnapshot()),
+            "Removing Main game removes its 1.x accounts and keeps every other game and account.");
+        NewStore(appData).SaveNow(library.ToSnapshot());
+        GameLibrarySnapshot after = LoadFresh(NewStore(appData), profiles).Snapshot;
+        Check(after.Games.All(game => game.Id != LibraryRules.BuiltInGameId) && after.Profiles.All(profile => profile.LegacySlot is null) &&
+              LibraryFileText(appData).Contains("\"schemaVersion\": 2"),
+            "A removed Main game stays removed after restart, even though 1.x folders still exist.");
+        Check(Directory.Exists(Path.Combine(profiles, "Account2")), "Removing Main game never deletes 1.x browser data.");
+
+        // The session registry only removes a 1.x profile when explicitly asked to.
+        ProfileRegistry registry = ProfileRegistry.CreateLegacy(slot => Path.Combine(profiles, $"Account{slot}"));
+        DynamicSessionTests.AssertThrows<InvalidOperationException>(() => registry.Remove(SavedProfile.LegacyId(1)));
+        Check(registry.Remove(SavedProfile.LegacyId(1), includingLegacy: true) && registry.Find(SavedProfile.LegacyId(1)) is null,
+            "A 1.x profile leaves the session registry only when its game was removed from the library.");
+    }
+
+    static void TestLibraryErrorsAreLocalized()
+    {
+        UiLanguage original = UiText.Instance.Language;
+        try
+        {
+            string[] names = ["", new string('x', LibraryRules.MaxNameLength + 1), "bad\u0001name"];
+            string[] urls = ["", "https://a b.example/", "https://[bad", "ftp://files.example/", "javascript:alert(1)", "https://user:pw@x.example/",
+                             "https://" + new string('a', 5000) + ".example/", "https://"];
+            var messages = new List<string>();
+            foreach (string name in names)
+                if (!LibraryRules.TryNormalizeName(name, out _, out string error)) messages.Add(error);
+            foreach (string url in urls)
+                if (!LibraryRules.TryNormalizeUrl(url, out _, out string error)) messages.Add(error);
+            Check(messages.Count == names.Length + urls.Length, "Every invalid name and address is refused.");
+            UiText.Instance.Language = UiLanguage.Portuguese;
+            string[] untranslated = messages.Where(message => LibraryText.Error(message) == message).Distinct().ToArray();
+            Check(untranslated.Length == 0, "Every game and account validation error has Portuguese text" +
+                                            (untranslated.Length == 0 ? "." : ": missing " + string.Join(" | ", untranslated)));
+            UiText.Instance.Language = UiLanguage.English;
+            Check(messages.All(message => LibraryText.Error(message) == message), "In English the validation text is unchanged.");
+            Check(UiText.Get("welcome.addGame", UiLanguage.English) != UiText.Get("welcome.addGame", UiLanguage.Portuguese) &&
+                  UiText.Get("welcome.account.title", UiLanguage.English) != UiText.Get("welcome.account.title", UiLanguage.Portuguese),
+                "The first-launch welcome is bilingual.");
+            string[] gameSpecific = UiText.Keys.Where(key =>
+            {
+                string both = UiText.Get(key, UiLanguage.English) + " " + UiText.Get(key, UiLanguage.Portuguese);
+                return both.Contains("idleworld", StringComparison.OrdinalIgnoreCase) || both.Contains("Poke", StringComparison.OrdinalIgnoreCase) ||
+                       both.Contains("Pokémon", StringComparison.OrdinalIgnoreCase);
+            }).ToArray();
+            Check(gameSpecific.Length == 0, "No interface text names a specific game" +
+                                            (gameSpecific.Length == 0 ? "." : ": " + string.Join(", ", gameSpecific)));
+        }
+        finally
+        {
+            UiText.Instance.Language = original;
+        }
+    }
+
+    static void TestEmptySidebarModel(string root)
+    {
+        ProfileRegistry registry = ProfileRegistry.CreateLegacy(slot => Path.Combine(root, $"Account{slot}"));
+        for (int slot = 1; slot <= ProfileRegistry.LegacySlotCount; slot++) registry.Remove(SavedProfile.LegacyId(slot), includingLegacy: true);
+        var model = new SidebarModel();
+        var sessions = new SessionManager(registry, SessionCapacity.FromEntitlement(1), new ThreadBoundUi());
+        var orchestrator = new SessionOrchestrator<FakeEnvironment>(sessions, new BrowserEnvironmentPool<FakeEnvironment>(new FakeEnvironmentFactory()),
+            new LayoutSlots(), new FakeHostFactory(), new FakeExitObserver());
+        var workspace = new SessionWorkspace<FakeEnvironment>(orchestrator);
+        var library = new GameLibrary(LegacyLibraryMapping.Empty);
+        model.Refresh(library, View(sessions, workspace));
+        Check(!model.HasGames && model.Rows.Count == 0 && registry.Profiles.Count == 0,
+            "An empty library shows no rows (the first-game invitation instead) and registers no 1.x profile.");
+
+        LibraryGame game = library.AddGame("First", "https://first.example/");
+        LibraryProfile profile = library.AddProfile(game.Id, "Account");
+        registry.Add(LegacyLibraryMapping.ToSavedProfile(profile, Path.Combine(root, "Profiles"), slot => Path.Combine(root, $"Account{slot}")));
+        model.Refresh(library, View(sessions, workspace));
+        Check(model.HasGames && model.Rows.Count == 2 && model.Rows.OfType<SidebarAccountRow>().Single().CanStart,
+            "After the first game and account, that account can be started on FREE (one session).");
     }
 
     // ---------------------------------------------------------------- workspace
@@ -740,8 +938,8 @@ static class LibraryWorkspaceTests
         var w = new SessionWorkspace<FakeEnvironment>(orchestrator);
 
         model.Refresh(library, View(sessions, w));
-        Check(!model.HasUserGames && model.Rows.Count == 5 && model.UsageText == "0 of 1 sessions in use",
-            "Empty library: the built-in game with the 1.x accounts and the add-game invitation.");
+        Check(model.HasGames && model.Rows.Count == 5 && model.UsageText == "0 of 1 sessions in use",
+            "A DRIFTR 1.x library: the built-in game with the 1.x accounts; no first-game invitation.");
         Check(model.Rows.OfType<SidebarAccountRow>().Count(row => row.State == SidebarSessionState.Locked) == 3 &&
               model.Rows.OfType<SidebarAccountRow>().Single(row => row.ProfileId == SavedProfile.LegacyId(1)).CanStart,
             "FREE: Accounts 2-4 show as included with PRO; Account 1 can start.");
@@ -764,7 +962,7 @@ static class LibraryWorkspaceTests
         await w.StartAsync(SavedProfile.LegacyId(1), 4);
         model.Refresh(library, View(sessions, w, selected: added[1]));
         SidebarAccountRow Row(string id) => model.Rows.OfType<SidebarAccountRow>().Single(row => row.ProfileId == id);
-        Check(model.HasUserGames && model.Rows.Count == 3 + 4 + 6 && model.UsageText == "4 of 4 sessions in use" && model.LimitReached,
+        Check(model.HasGames && model.Rows.Count == 3 + 4 + 6 && model.UsageText == "4 of 4 sessions in use" && model.LimitReached,
             "Many accounts across games are listed; 4 of 4 in use shows the limit as reached.");
         Check(model.CapacityDetail == "4 browsers running · 1 could not start (no slot used)" && model.RunningBrowsers == 4,
             "The capacity line separates running browsers from the failed start, which holds no slot.");

@@ -1,11 +1,11 @@
 [CmdletBinding()]
 param()
 
-# Validates the public DRIFTR 2.1.0 payload and installer definition before compilation.
+# Validates the public DRIFTR 2.1.1 payload and installer definition before compilation.
 $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path -Parent $PSScriptRoot
-$versionExpected = '2.1.0'
-$fileVersion = '2.1.0.0'
+$versionExpected = '2.1.1'
+$fileVersion = '2.1.1.0'
 $payloadName = "DRIFTR-$versionExpected-win-x64"
 $profileName = 'DRIFTR-2.0-win-x64'
 $scriptPath = Join-Path $PSScriptRoot 'DRIFTR.iss'

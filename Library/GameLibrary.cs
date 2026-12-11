@@ -1,11 +1,12 @@
-namespace PokeQuad.Library;
+﻿namespace PokeQuad.Library;
 
 /// <summary>
 /// The user's games and saved accounts, in memory. Every change is validated and keeps these invariants:
 /// - ids are unique and well formed; every profile belongs to an existing game;
 /// - storage keys are unique, never derived from a display name, and never change;
-/// - legacy (DRIFTR 1.x) profiles keep their slot and storage, cannot be removed, and stay in the built-in game;
-/// - the built-in game cannot be removed;
+/// - legacy (DRIFTR 1.x) profiles keep their slot and storage, cannot be removed one by one, and stay in the built-in
+///   game (the game that holds them). That game is optional since DRIFTR 2.1.1: a new library has no game at all, and
+///   removing the built-in game removes its 1.x accounts from the library (their browser data stays on disk);
 /// - nothing here touches disk, browser data or running sessions: removing an entry never deletes browser data,
 ///   and entries with an active session are refused (the caller says which profiles are active).
 /// Not thread-safe: the window uses it on the UI thread and hands snapshots to the store.
@@ -54,7 +55,10 @@ public sealed class GameLibrary
         return game;
     }
 
-    /// <summary>Renames or edits a game. The built-in game's address stays DRIFTR's home page unless one is given.</summary>
+    /// <summary>
+    /// Renames or edits a game. The built-in game (DRIFTR 1.x) may keep no stored address, which means the address 1.x
+    /// always used; giving one stores it like any other game's.
+    /// </summary>
     public LibraryGame UpdateGame(string gameId, string displayName, string? startUrl, int colorIndex)
     {
         LibraryGame game = RequireGame(gameId);
@@ -75,15 +79,14 @@ public sealed class GameLibrary
     public void MoveGame(string gameId, int delta) => Move(_games, RequireGame(gameId), delta);
 
     /// <summary>
-    /// Removes a game and its saved accounts from the library. Refused for the built-in game, and while any of its
-    /// accounts has an active session. Browser data folders are left on disk; the removed entries are returned so
-    /// the caller can tell the user where the data stays.
+    /// Removes a game and its saved accounts from the library, refused while any of its accounts has an active
+    /// session. This includes the built-in game: its DRIFTR 1.x accounts leave the library with it and are never added
+    /// back. Browser data folders are left on disk; the removed entries are returned so the caller can tell the user
+    /// where the data stays.
     /// </summary>
     public IReadOnlyList<LibraryProfile> RemoveGame(string gameId, Func<string, bool> isActive)
     {
         LibraryGame game = RequireGame(gameId);
-        if (game.IsBuiltIn)
-            throw new LibraryException(LibraryErrorCode.BuiltInGame, "The game that holds your DRIFTR 1.x accounts cannot be removed.");
         LibraryProfile[] profiles = ProfilesOf(gameId).ToArray();
         if (profiles.Any(profile => isActive(profile.Id)))
             throw new LibraryException(LibraryErrorCode.ActiveSessions, "Stop this game's running sessions before removing it.");
@@ -176,7 +179,6 @@ public sealed class GameLibrary
                 Fail($"Game '{game.Id}' has an invalid address.");
             if (game.ColorIndex is < 0 or >= LibraryRules.ColorCount) Fail($"Game '{game.Id}' has an invalid colour.");
         }
-        if (!gameIds.Contains(LibraryRules.BuiltInGameId)) Fail("The built-in game is missing.");
         var profileIds = new HashSet<string>(StringComparer.Ordinal);
         var storageKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var legacySlots = new HashSet<int>();

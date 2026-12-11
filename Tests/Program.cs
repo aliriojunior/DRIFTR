@@ -162,8 +162,8 @@ static void TestSemanticVersionsAndReleaseSelection()
     Assert(HasUpdate("2.0.0", "2.0.1") && HasUpdate("1.1.0", "2.0.1"), "Stable 2.0.0 and 1.1.0 detect the 2.0.1 patch.");
     Assert(!HasUpdate("2.0.1", "2.0.0") && !HasUpdate("2.0.1", "2.0.1") && !HasUpdate("2.0.1", "2.0.2-rc.1", true),
         "2.0.1 never offers 2.0.0, itself or a later prerelease.");
-    Assert(HasUpdate("2.0.1", "2.1.0") && HasUpdate("2.0.0", "2.1.0") && !HasUpdate("2.1.0", "2.0.1") && !HasUpdate("2.1.0", "2.1.0"),
-        "Stable 2.0.x detects the 2.1.0 release; 2.1.0 never offers 2.0.1 or itself.");
+    Assert(HasUpdate("2.1.0", "2.1.1") && HasUpdate("2.0.1", "2.1.1") && HasUpdate("2.0.0", "2.1.1") && !HasUpdate("2.1.1", "2.1.0") && !HasUpdate("2.1.1", "2.1.1"),
+        "Stable 2.0.x and 2.1.0 detect the 2.1.1 release; 2.1.1 never offers 2.1.0 or itself.");
     Uri v200 = new("https://github.com/aliriojunior/DRIFTR/releases/tag/v2.0.0");
     Uri rc1 = new("https://github.com/aliriojunior/DRIFTR/releases/tag/v2.0.0-rc.1");
     Uri v110 = new("https://github.com/aliriojunior/DRIFTR/releases/tag/v1.1.0");
@@ -219,7 +219,7 @@ static async Task TestUpdateNetworkBehaviorAsync()
         Assert(captured.RequestUri == AppConfig.UpdateReleasesApiUri && captured.Headers.Authorization is null,
             "Update requests use only the configured public releases endpoint without authentication.");
         Assert(captured.Headers.Accept.Any(value => value.MediaType == "application/vnd.github+json") &&
-               captured.Headers.UserAgent.ToString() == "DRIFTR/2.1.0" &&
+               captured.Headers.UserAgent.ToString() == "DRIFTR/2.1.1" &&
                captured.Headers.Contains("X-GitHub-Api-Version"),
             "Update requests send the required GitHub REST headers.");
     }

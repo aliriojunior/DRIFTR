@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -45,7 +45,17 @@ public sealed record LibraryLoadResult(
 public sealed class GameLibraryStore
 {
     public const string Format = "driftr-game-library";
-    public const int CurrentSchemaVersion = 1;
+    /// <summary>
+    /// Schema 2 (DRIFTR 2.1.1) is schema 1 without the requirement that the built-in game exists. A library that
+    /// still holds the built-in game is written as schema 1, so DRIFTR 2.0-2.1.0 keep reading it normally; a library
+    /// without it is written as schema 2, which those versions show read-only and never overwrite (they would otherwise
+    /// set it aside as damaged and recreate the built-in game).
+    /// </summary>
+    public const int CurrentSchemaVersion = 2;
+    public const int BuiltInCompatibleSchemaVersion = 1;
+
+    public static int SchemaVersionFor(GameLibrarySnapshot snapshot) =>
+        snapshot.Games.Any(game => game.IsBuiltIn) ? BuiltInCompatibleSchemaVersion : CurrentSchemaVersion;
 
     private static readonly JsonSerializerOptions Json = new()
     {
@@ -189,7 +199,7 @@ public sealed class GameLibraryStore
         {
             writer.WriteStartObject();
             writer.WriteString("format", Format);
-            writer.WriteNumber("schemaVersion", CurrentSchemaVersion);
+            writer.WriteNumber("schemaVersion", SchemaVersionFor(snapshot));
             writer.WriteString("savedAtUtc", savedAt.UtcDateTime.ToString("O"));
             writer.WriteString("sha256", hash);
             writer.WritePropertyName("library");

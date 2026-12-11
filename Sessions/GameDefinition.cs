@@ -1,4 +1,4 @@
-using PokeQuad.Config;
+﻿using PokeQuad.Config;
 
 namespace PokeQuad.Sessions;
 
@@ -32,7 +32,10 @@ public sealed record GameDefinition
         return new GameDefinition(id, displayName.Trim(), uri);
     }
 
-    /// <summary>The single Phase 1 game: AppConfig.BrowserHomeUrl (already validated, file URLs only in diagnostics).</summary>
+    /// <summary>
+    /// The DRIFTR 1.x game (the built-in game's id and address; file URLs only in diagnostics). Kept for the session
+    /// layer's compatibility; every library game brings its own address to its browser panels.
+    /// </summary>
     public static GameDefinition FromAppConfig() =>
         Create(DefaultId, "Default game", AppConfig.BrowserHomeUrl, allowLocalFile: true);
 }

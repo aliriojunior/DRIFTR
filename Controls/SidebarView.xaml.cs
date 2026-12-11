@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
@@ -180,14 +180,12 @@ public partial class SidebarView : UserControl
         var menu = new ContextMenu();
         menu.Items.Add(Item(text["menu.addAccount"], Glyphs.Add, () => Raise(SidebarAction.AddAccount, row.GameId)));
         menu.Items.Add(Item(text["arr.favorite"], "\uE734", () => Raise(SidebarAction.FavoriteGame, row.GameId)));
-        menu.Items.Add(Item(text[row.IsBuiltIn ? "menu.renameGame" : "menu.editGame"], Glyphs.Edit, () => Raise(SidebarAction.EditGame, row.GameId)));
+        menu.Items.Add(Item(text["menu.editGame"], Glyphs.Edit, () => Raise(SidebarAction.EditGame, row.GameId)));
         menu.Items.Add(Item(text["menu.moveUp"], string.Empty, () => Raise(SidebarAction.MoveGameUp, row.GameId), "Ctrl+↑"));
         menu.Items.Add(Item(text["menu.moveDown"], string.Empty, () => Raise(SidebarAction.MoveGameDown, row.GameId), "Ctrl+↓"));
-        if (!row.IsBuiltIn)
-        {
-            menu.Items.Add(new Separator());
-            menu.Items.Add(Item(text["menu.removeGame"], string.Empty, () => Raise(SidebarAction.RemoveGame, row.GameId), "Del"));
-        }
+        // Every game is the user's own (2.1.1): the game holding the DRIFTR 1.x accounts can be removed too.
+        menu.Items.Add(new Separator());
+        menu.Items.Add(Item(text["menu.removeGame"], string.Empty, () => Raise(SidebarAction.RemoveGame, row.GameId), "Del"));
         Open(menu, target);
     }
 
@@ -269,7 +267,7 @@ public partial class SidebarView : UserControl
                 Raise(SidebarAction.ToggleGame, game.GameId); e.Handled = true; break;
             case (SidebarGameRow game, Key.F2):
                 Raise(SidebarAction.EditGame, game.GameId); e.Handled = true; break;
-            case (SidebarGameRow game, Key.Delete) when !game.IsBuiltIn:
+            case (SidebarGameRow game, Key.Delete):
                 Raise(SidebarAction.RemoveGame, game.GameId); e.Handled = true; break;
             case (SidebarGameRow game, Key.Up) when control:
                 Raise(SidebarAction.MoveGameUp, game.GameId); e.Handled = true; break;

@@ -1,10 +1,12 @@
-using System.IO;
+﻿using System.IO;
 
 namespace PokeQuad.Config;
 
 public static class AppConfig
 {
-    // Default Home destination for all accounts.
+    // Compatibility only: the address DRIFTR 1.x opened. It is used solely by the built-in game that holds the 1.x
+    // accounts (upgrades from 1.x) while that game has no stored address. Since 2.1.1 a new installation starts with an
+    // empty game library, and every game the user adds has its own address.
     public const string DefaultUrl = "https://poke.idleworld.online/";
     public const string DefaultLicensingApiUrl = "https://driftr-licensing-api.onrender.com/";
     public const string UpdateOwner = "aliriojunior";

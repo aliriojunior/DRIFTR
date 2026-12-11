@@ -1,4 +1,4 @@
-using System.ComponentModel;
+﻿using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Windows;
@@ -122,11 +122,15 @@ public partial class MainWindow : Window
         _sidebarModel.RestoreCollapsed(_uiSettings.CollapsedGameIds);
 
         // The game library: games, saved accounts (profiles) and their order. DRIFTR 1.x Account1-4 are mapped to
-        // legacy profiles whose browser data stays exactly where 1.x keeps it.
+        // legacy profiles whose browser data stays exactly where 1.x keeps it. Since 2.1.1 a new library is empty
+        // (no predefined game); the 1.x accounts exist only where the library holds them.
         _libraryStore = new GameLibraryStore(AppConfig.AppDataDirectory);
         _library = new GameLibrary(LoadLibrarySnapshot());
         foreach (LibraryProfile profile in _library.Profiles.Where(profile => profile.LegacySlot is null))
             RegisterProfile(profile);
+        for (int slot = 1; slot <= ProfileRegistry.LegacySlotCount; slot++)
+            if (_library.FindProfile(SavedProfile.LegacyId(slot)) is null)
+                _sessionServices.Profiles.Remove(SavedProfile.LegacyId(slot), includingLegacy: true);
 
         _workspace = _sessionServices.BindHosts(new PanelHostFactory(this), BrowserExitTimeout);
         InitializeArrangements();
@@ -135,7 +139,17 @@ public partial class MainWindow : Window
         _accountButtons = [Account1Button, Account2Button, Account3Button, Account4Button];
         BrowserPanel[] legacyPanels = [Account1Panel, Account2Panel, Account3Panel, Account4Panel];
         for (int slot = 1; slot <= legacyPanels.Length; slot++)
-            AdoptPanel(legacyPanels[slot - 1], SavedProfile.LegacyId(slot));
+        {
+            if (_library.FindProfile(SavedProfile.LegacyId(slot)) is not null)
+            {
+                AdoptPanel(legacyPanels[slot - 1], SavedProfile.LegacyId(slot));
+                continue;
+            }
+            // No DRIFTR 1.x account in this slot: its placeholder panel never shows and never hosts a browser.
+            BrowserGrid.Children.Remove(legacyPanels[slot - 1]);
+            UnregisterName($"Account{slot}Panel");
+            legacyPanels[slot - 1].Dispose();
+        }
 
         Sidebar.DataContext = _sidebarModel;
         Sidebar.ActionRequested += Sidebar_ActionRequested;
@@ -281,7 +295,7 @@ public partial class MainWindow : Window
         try
         {
             LibraryLoadResult result = _libraryStore.Load(
-                () => LegacyLibraryMapping.CreateInitial(_settings),
+                () => LegacyLibraryMapping.CreateInitial(_settings, HasLegacyBrowserData),
                 snapshot => LegacyLibraryMapping.EnsureCompatible(snapshot, _settings));
             _librarySavingEnabled = result.CanSave;
             _libraryNotice = result.Status switch
@@ -301,9 +315,12 @@ public partial class MainWindow : Window
             _librarySavingEnabled = false;
             _libraryNotice = $"DRIFTR could not open your game library ({exception.GetType().Name}). Your DRIFTR accounts are shown; " +
                              "games and accounts added now are not saved. No file was deleted.";
-            return LegacyLibraryMapping.CreateInitial(_settings);
+            return LegacyLibraryMapping.CreateInitial(_settings, HasLegacyBrowserData);
         }
     }
+
+    /// <summary>DRIFTR 1.x browser data on this computer (read-only check): only then is the 1.x game created.</summary>
+    private static bool HasLegacyBrowserData => LegacyLibraryMapping.HasLegacyBrowserData(AppConfig.GetProfileDirectory);
 
     private static string PreservedText(LibraryLoadResult result) => result.PreservedFiles.Count == 0
         ? "No account browser data was changed."
@@ -400,6 +417,9 @@ public partial class MainWindow : Window
         foreach ((int position, DetachedBrowserWindow window) in _detachedWindows.ToArray())
             if (ReferenceEquals(window.Panel, panel)) DockAccount(position);
         BrowserGrid.Children.Remove(panel);
+        // A DRIFTR 1.x panel name must not keep a discarded panel reachable (its game may have been removed).
+        for (int slot = 1; slot <= ProfileRegistry.LegacySlotCount; slot++)
+            if (ReferenceEquals(FindName($"Account{slot}Panel"), panel)) UnregisterName($"Account{slot}Panel");
         panel.Dispose();
     }
 
@@ -487,6 +507,7 @@ public partial class MainWindow : Window
         for (int slot = 1; slot <= Math.Min(_maxSessions, LegacyPositionCount); slot++)
         {
             string profileId = SavedProfile.LegacyId(slot);
+            if (_library.FindProfile(profileId) is null) continue; // no 1.x account in this slot (new or emptied library)
             if (_workspace.ProfileAt(slot) is not null) continue;
             if (_sessionServices.Sessions.CanStart(profileId) != SessionStartDecision.Started) continue;
             _ = StartAtPositionAsync(profileId, slot, reveal: false);
@@ -699,12 +720,12 @@ public partial class MainWindow : Window
         string id = e.Id ?? string.Empty;
         switch (e.Action)
         {
-            case SidebarAction.AddGame: AddGame(); break;
+            case SidebarAction.AddGame: await AddGameAsync(); break;
             case SidebarAction.EditGame: EditGame(id); break;
             case SidebarAction.RemoveGame: RemoveGame(id); break;
             case SidebarAction.MoveGameUp: _library.MoveGame(id, -1); SaveLibrary(); break;
             case SidebarAction.MoveGameDown: _library.MoveGame(id, 1); SaveLibrary(); break;
-            case SidebarAction.AddAccount: AddAccount(id); break;
+            case SidebarAction.AddAccount: await AddAccountAsync(id); break;
             case SidebarAction.RenameAccount: RenameAccount(id); break;
             case SidebarAction.RemoveAccount: RemoveAccount(id); break;
             case SidebarAction.MoveAccountUp: _library.MoveProfile(id, -1); SaveLibrary(); break;
@@ -722,12 +743,17 @@ public partial class MainWindow : Window
         }
     }
 
-    private void AddGame()
+    /// <summary>
+    /// Adds a game. A new game has no accounts yet, so DRIFTR asks for its first account right away (the user can
+    /// cancel); see <see cref="AddAccountAsync"/>.
+    /// </summary>
+    private async Task AddGameAsync()
     {
         int color = _library.Games.Count % LibraryRules.ColorCount;
-        var dialog = new GameEditorDialog("Add Game", null, null, color, addressOptional: false) { Owner = this };
+        var dialog = new GameEditorDialog(UiText.Instance["library.addGame.title"], null, null, color, addressOptional: false) { Owner = this };
         if (dialog.ShowDialog() != true || dialog.GameUrl is null) return;
-        AddGameCore(dialog.GameName, dialog.GameUrl, dialog.ColorIndex);
+        LibraryGame game = AddGameCore(dialog.GameName, dialog.GameUrl, dialog.ColorIndex);
+        await AddAccountAsync(game.Id);
     }
 
     /// <summary>Adds a validated game (the dialog's path; also used by the synthetic screenshot probe).</summary>
@@ -735,59 +761,95 @@ public partial class MainWindow : Window
     {
         LibraryGame game = _library.AddGame(name, url, colorIndex);
         _sidebarModel.SetExpanded(game.Id, true);
+        _groupNavigation.SelectGame(game.Id);
         SaveLibrary();
         QueueRefresh();
         return game;
     }
 
+    /// <summary>
+    /// Edits any game: name, address and colour. Every game is the user's own; the game holding the DRIFTR 1.x
+    /// accounts shows the address it uses (stored from now on like any other).
+    /// </summary>
     private void EditGame(string gameId)
     {
         if (_library.FindGame(gameId) is not { } game) return;
-        if (game.IsBuiltIn)
-        {
-            var rename = new AccountNameDialog("Rename Game", "Game name", game.DisplayName) { Owner = this };
-            if (rename.ShowDialog() != true) return;
-            _library.RenameGame(gameId, rename.AccountName);
-            SaveLibrary();
-            return;
-        }
-        var dialog = new GameEditorDialog("Edit Game", game.DisplayName, game.StartUrl, game.ColorIndex, addressOptional: false) { Owner = this };
+        string address = game.StartUrl ?? AppConfig.BrowserHomeUrl;
+        var dialog = new GameEditorDialog(UiText.Instance["library.editGame.title"], game.DisplayName, address, game.ColorIndex, addressOptional: false) { Owner = this };
         if (dialog.ShowDialog() != true || dialog.GameUrl is null) return;
-        LibraryGame updated = _library.UpdateGame(gameId, dialog.GameName, dialog.GameUrl, dialog.ColorIndex);
+        // An unchanged address of the built-in game stays unstored, so DRIFTR 2.0-2.1.0 read the library exactly as before.
+        string? url = game.StartUrl is null && dialog.GameUrl == new Uri(address).AbsoluteUri ? null : dialog.GameUrl;
+        EditGameCore(gameId, dialog.GameName, url, dialog.ColorIndex);
+    }
+
+    /// <summary>Applies a validated edit (the dialog's path; also used by the synthetic runtime probe). The id never changes.</summary>
+    internal LibraryGame EditGameCore(string gameId, string name, string? url, int colorIndex)
+    {
+        LibraryGame updated = _library.UpdateGame(gameId, name, url, colorIndex);
         // Open browsers keep their current page; Home and the next start use the new address.
         foreach (LibraryProfile profile in _library.ProfilesOf(gameId))
-            if (_panelsByProfile.TryGetValue(profile.Id, out BrowserPanel? panel) && updated.StartUrl is string url) panel.SetHomeUrl(url);
+            if (_panelsByProfile.TryGetValue(profile.Id, out BrowserPanel? panel) && updated.StartUrl is string start) panel.SetHomeUrl(start);
         SaveLibrary();
+        QueueRefresh();
+        return updated;
     }
 
     private void RemoveGame(string gameId)
     {
-        if (_library.FindGame(gameId) is not { IsBuiltIn: false } game) return;
+        if (_library.FindGame(gameId) is not { } game) return;
+        UiText text = UiText.Instance;
         IReadOnlyList<LibraryProfile> profiles = _library.ProfilesOf(gameId);
         if (profiles.Any(profile => _sessionServices.Sessions.IsActive(profile.Id)))
         {
-            MessageBox.Show(this, $"Stop the open accounts of {game.DisplayName} before removing it.", "Remove Game",
+            MessageBox.Show(this, text.Format("library.removeGame.running", game.DisplayName), text["library.removeGame.title"],
                 MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
-        string accounts = profiles.Count == 0 ? "It has no accounts." : $"Its {profiles.Count} account(s) are removed from the library too.";
-        if (MessageBox.Show(this,
-                $"Remove {game.DisplayName} from your library?\n\n{accounts} Their browser data (sign-ins, cookies) is not deleted " +
-                "and stays on this computer.",
-                "Remove Game", MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel) != MessageBoxResult.OK)
+        string accounts = profiles.Count == 0 ? text["library.removeGame.none"]
+            : text.Format("library.removeGame.some", profiles.Count) + " " + text["library.removeGame.data"];
+        string legacy = game.IsBuiltIn ? "\n\n" + text["library.removeGame.legacy"] : string.Empty;
+        if (MessageBox.Show(this, text.Format("library.removeGame.confirm", game.DisplayName) + "\n\n" + accounts + legacy,
+                text["library.removeGame.title"], MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel) != MessageBoxResult.OK)
             return;
+        RemoveGameCore(gameId);
+    }
+
+    /// <summary>Removes a confirmed game and its saved accounts (also used by the synthetic runtime probe).</summary>
+    internal IReadOnlyList<LibraryProfile> RemoveGameCore(string gameId)
+    {
         IReadOnlyList<LibraryProfile> removed = _library.RemoveGame(gameId, _sessionServices.Sessions.IsActive);
         foreach (LibraryProfile profile in removed) ForgetProfile(profile.Id);
         SaveLibrary();
+        QueueRefresh();
+        return removed;
     }
 
-    private void AddAccount(string gameId)
+    /// <summary>
+    /// Adds an account to a game. The first account of the library is started at once, so a new user goes from
+    /// "add game" to a running game in two dialogs; later accounts are only saved (no memory used until started).
+    /// </summary>
+    private async Task AddAccountAsync(string gameId)
     {
         if (_library.FindGame(gameId) is not { } game) return;
+        UiText text = UiText.Instance;
         int next = _library.ProfilesOf(gameId).Count + 1;
-        var dialog = new AccountNameDialog("Add Account", $"Account name for {game.DisplayName}", $"Account {next}") { Owner = this };
+        var dialog = new AccountNameDialog(text["library.addAccount.title"], text.Format("library.account.prompt", game.DisplayName),
+            text.Format("library.account.default", next)) { Owner = this };
         if (dialog.ShowDialog() != true) return;
-        AddAccountCore(gameId, dialog.AccountName);
+        await AddAccountAndStartFirstAsync(gameId, dialog.AccountName);
+    }
+
+    /// <summary>
+    /// Saves an account; the library's very first account also starts at once when no session is running (the
+    /// dialog's path; also used by the synthetic runtime probe). The start goes through the session manager, so
+    /// the FREE, PRO and ULTRA limits apply exactly as for any other start.
+    /// </summary>
+    internal async Task<LibraryProfile> AddAccountAndStartFirstAsync(string gameId, string name)
+    {
+        bool first = _library.Profiles.Count == 0;
+        LibraryProfile profile = AddAccountCore(gameId, name);
+        if (first && _sessionServices.Sessions.ActiveCount == 0) await StartProfileAsync(profile.Id);
+        return profile;
     }
 
     /// <summary>Adds a saved account (the dialog's path; also used by the synthetic screenshot probe). Creates no browser.</summary>
@@ -812,7 +874,8 @@ public partial class MainWindow : Window
     private void RenameAccount(string profileId)
     {
         if (_library.FindProfile(profileId) is not { } profile) return;
-        var dialog = new AccountNameDialog("Rename Account", "Account name", profile.DisplayName) { Owner = this };
+        UiText text = UiText.Instance;
+        var dialog = new AccountNameDialog(text["library.renameAccount.title"], text["library.account.name"], profile.DisplayName) { Owner = this };
         if (dialog.ShowDialog() != true) return;
         ApplyAccountName(profile, dialog.AccountName);
     }
@@ -832,16 +895,17 @@ public partial class MainWindow : Window
     private void RemoveAccount(string profileId)
     {
         if (_library.FindProfile(profileId) is not { LegacySlot: null } profile) return;
+        UiText text = UiText.Instance;
         if (_sessionServices.Sessions.IsActive(profileId))
         {
-            MessageBox.Show(this, $"Stop {profile.DisplayName} before removing it.", "Remove Account", MessageBoxButton.OK,
-                MessageBoxImage.Information);
+            MessageBox.Show(this, text.Format("library.removeAccount.running", profile.DisplayName), text["library.removeAccount.title"],
+                MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
         string folder = LibraryRules.LibraryProfileFolder(AppConfig.ProfilesDirectory, profile.StorageKey);
         if (MessageBox.Show(this,
-                $"Remove {profile.DisplayName} from your library?\n\nIts browser data (sign-in, cookies) is not deleted. It stays in:\n{folder}",
-                "Remove Account", MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel) != MessageBoxResult.OK)
+                text.Format("library.removeAccount.confirm", profile.DisplayName) + "\n\n" + text["library.removeAccount.data"] + "\n" + folder,
+                text["library.removeAccount.title"], MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel) != MessageBoxResult.OK)
             return;
         _library.RemoveProfile(profileId, _sessionServices.Sessions.IsActive);
         ForgetProfile(profileId);
@@ -853,7 +917,8 @@ public partial class MainWindow : Window
     {
         _workspace.ForgetPosition(profileId);
         DiscardPanel(profileId);
-        _sessionServices.Profiles.Remove(profileId);
+        // A DRIFTR 1.x account leaves the library only with its game (the user removed that game).
+        _sessionServices.Profiles.Remove(profileId, includingLegacy: true);
     }
 
     /// <summary>Selecting a game group (its sidebar row or rail tile): the numbered buttons now follow it.</summary>
@@ -903,6 +968,55 @@ public partial class MainWindow : Window
         RefreshArrangementProjection();
         RefreshCapacityChrome();
         UpdateNumberedButtons();
+        RefreshWelcome();
+    }
+
+    /// <summary>
+    /// The first-run guidance over the browser area while the library has no account: add a game, then its first
+    /// account (which starts at once). Hidden as soon as any account exists; it never starts anything by itself.
+    /// </summary>
+    private void RefreshWelcome()
+    {
+        UiText text = UiText.Instance;
+        _welcomeGameId = null;
+        if (_library.Profiles.Count > 0)
+        {
+            WelcomePanel.Visibility = Visibility.Collapsed;
+            return;
+        }
+        if (_library.Games.FirstOrDefault() is { } game)
+        {
+            _welcomeGameId = game.Id;
+            WelcomeGlyph.Text = ""; // contact
+            WelcomeTitle.Text = text["welcome.account.title"];
+            WelcomeBody.Text = text.Format("welcome.account.body", game.DisplayName);
+            WelcomeActionText.Text = text["welcome.addAccount"];
+        }
+        else
+        {
+            WelcomeGlyph.Text = ""; // game
+            WelcomeTitle.Text = text["welcome.title"];
+            WelcomeBody.Text = text["welcome.body"];
+            WelcomeActionText.Text = text["welcome.addGame"];
+        }
+        AutomationProperties.SetName(WelcomeAction, WelcomeActionText.Text);
+        WelcomePanel.Visibility = Visibility.Visible;
+    }
+
+    private string? _welcomeGameId;
+
+    private async void WelcomeAction_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            if (_welcomeGameId is string gameId) await AddAccountAsync(gameId);
+            else await AddGameAsync();
+        }
+        catch (LibraryException exception)
+        {
+            MessageBox.Show(this, LibraryText.Error(exception.Message), "DRIFTR", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        finally { QueueRefresh(); }
     }
 
     private string PlacementOf(string profileId)

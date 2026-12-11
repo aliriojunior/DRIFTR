@@ -1,11 +1,11 @@
 [CmdletBinding()]
 param()
 
-# Builds the public DRIFTR 2.1.0 installer from the payload published with DRIFTR-2.0-win-x64.pubxml.
+# Builds the public DRIFTR 2.1.1 installer from the payload published with DRIFTR-2.0-win-x64.pubxml.
 $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path -Parent $PSScriptRoot
 $definition = Join-Path $PSScriptRoot 'DRIFTR.iss'
-$output = Join-Path $projectRoot 'artifacts\installer\DRIFTR-Setup-2.1.0.exe'
+$output = Join-Path $projectRoot 'artifacts\installer\DRIFTR-Setup-2.1.1.exe'
 
 & (Join-Path $PSScriptRoot 'Test-InstallerDefinition.ps1')
 

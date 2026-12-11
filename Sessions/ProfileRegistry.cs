@@ -1,4 +1,4 @@
-using PokeQuad.Config;
+﻿using PokeQuad.Config;
 
 namespace PokeQuad.Sessions;
 
@@ -47,13 +47,15 @@ public sealed class ProfileRegistry
     }
 
     /// <summary>
-    /// Forgets a saved profile (never a legacy one). Nothing on disk changes. The caller must make sure it has no
-    /// active session: the session manager would otherwise keep a session for a profile it can no longer look up.
+    /// Forgets a saved profile. Nothing on disk changes. The caller must make sure it has no active session: the
+    /// session manager would otherwise keep a session for a profile it can no longer look up. A DRIFTR 1.x profile is
+    /// forgotten only when <paramref name="includingLegacy"/> is set: when the game library does not hold it (a new
+    /// library, or the user removed the game that held the 1.x accounts).
     /// </summary>
-    public bool Remove(string profileId)
+    public bool Remove(string profileId, bool includingLegacy = false)
     {
         if (!_byId.TryGetValue(profileId, out SavedProfile? profile)) return false;
-        if (profile.LegacySlot is not null) throw new InvalidOperationException("Legacy profiles cannot be removed.");
+        if (profile.LegacySlot is not null && !includingLegacy) throw new InvalidOperationException("Legacy profiles cannot be removed.");
         _byId.Remove(profileId);
         _idByStorage.Remove(profile.Storage.StorageIdentity);
         return true;
