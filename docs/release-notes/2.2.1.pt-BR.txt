@@ -1,0 +1,14 @@
+O DRIFTR 2.2.1 corrige a janela de login.
+
+- Os campos de e-mail e senha agora mostram o texto por inteiro, em qualquer escala de exibição do Windows (100%% a 200%%). No 2.2.0 o texto ficava cortado.
+- O campo de senha agora acompanha o de e-mail: mesmo tamanho, cores, contorno de foco e posição do texto.
+- Os campos de login e cadastro mostram uma dica curta enquanto estão vazios.
+- A barra de título segue o tema escuro do DRIFTR. A janela mantém a barra de título e os botões padrão do Windows.
+- Em telas pequenas ou com escala alta, a janela cabe na tela e o formulário rola se for preciso. No 2.2.0, Criar conta podia cortar a parte de baixo da janela.
+- A janela de login está disponível em inglês e português (Brasil). Use EN / PT na parte de baixo; o DRIFTR lembra a escolha.
+- Pressione Enter para entrar.
+- As caixas de texto em outras partes do DRIFTR (busca do Gerenciador de Recursos, nomes de jogos e contas) agora usam o tamanho e o espaçamento previstos.
+
+Sua conta, licença, jogos, sessões, dispositivo e login salvo não mudam. Se você está no 2.2.0, o DRIFTR oferece esta atualização dentro do app.
+
+O instalador continua sem certificado de assinatura de código, então o Windows SmartScreen pode pedir confirmação na primeira vez. Isso é esperado. Você sempre pode baixar o instalador manualmente na página da versão e comparar o SHA-256 com o publicado em getdriftr.com.

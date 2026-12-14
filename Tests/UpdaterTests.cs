@@ -544,16 +544,18 @@ static class UpdaterTests
             [new PublishedRelease($"v{remote}", false, false, new Uri($"https://github.com/{Repo}/releases/tag/v{remote}"))]) is not null;
         Assert(HasUpdate("2.1.1", "2.2.0") && HasUpdate("2.1.0", "2.2.0") && HasUpdate("2.0.1", "2.2.0") && !HasUpdate("2.2.0", "2.2.0") && !HasUpdate("2.2.0", "2.1.1"),
             "DRIFTR 2.1.1 (and 2.1.0/2.0.1) discover 2.2.0 through the release-page flow; 2.2.0 never offers itself or 2.1.1.");
-        Assert(UpdateChecker.CurrentVersionText == "2.2.0", "This build reports version 2.2.0.");
+        Assert(HasUpdate("2.2.0", "2.2.1") && !HasUpdate("2.2.1", "2.2.1") && !HasUpdate("2.2.1", "2.2.0"),
+            "DRIFTR 2.2.0 discovers 2.2.1 (the first in-app update); 2.2.1 never offers itself or 2.2.0.");
+        Assert(UpdateChecker.CurrentVersionText == "2.2.1", "This build reports version 2.2.1.");
     }
 
     static void TestInstallerDefinition()
     {
         string definition = File.ReadAllText(Path.Combine(RepositoryRoot(), "Installer", "DRIFTR.iss"));
         Assert(definition.Contains("AppId={{7B167009-F34A-4CAD-829E-47310861AA48}", StringComparison.Ordinal) &&
-               definition.Contains("#define MyAppVersion \"2.2.0\"", StringComparison.Ordinal) &&
+               definition.Contains("#define MyAppVersion \"2.2.1\"", StringComparison.Ordinal) &&
                definition.Contains("UsePreviousAppDir=yes", StringComparison.Ordinal) && definition.Contains("CloseApplications=yes", StringComparison.Ordinal),
-            "The 2.2.0 installer keeps the permanent identity and upgrades the existing folder in place.");
+            "The 2.2.1 installer keeps the permanent identity and upgrades the existing folder in place.");
         Assert(definition.Contains("Parameters: \"--after-update\"; Flags: nowait postinstall skipifnotsilent; Check: RelaunchRequested", StringComparison.Ordinal) &&
                definition.Contains("ExpandConstant('{param:DRIFTRRELAUNCH|0}') = '1'", StringComparison.Ordinal) &&
                !definition.Contains("skipifsilent", StringComparison.Ordinal) && !definition.Contains("runascurrentuser", StringComparison.Ordinal),

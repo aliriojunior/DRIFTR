@@ -1,7 +1,7 @@
 #define MyAppName "DRIFTR"
-#define MyAppVersion "2.2.0"
-#define MyFileVersion "2.2.0.0"
-#define MyPayloadDir "..\artifacts\DRIFTR-2.2.0-win-x64"
+#define MyAppVersion "2.2.1"
+#define MyFileVersion "2.2.1.0"
+#define MyPayloadDir "..\artifacts\DRIFTR-2.2.1-win-x64"
 #define MyAppPublisher "DRIFTR"
 #define MyAppExeName "DRIFTR.exe"
 

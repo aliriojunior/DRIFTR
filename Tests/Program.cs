@@ -11,6 +11,15 @@ using PokeQuad.Services;
 // Only these fixtures may run with the preview build, which has a deliberately fixed data directory.
 return OwnerPreviewContractTests.Run();
 #else
+if (args is ["--auth-ui-tests"])
+    return AuthWindowTests.RunStandalone();
+
+if (args is ["--auth-shots", var authShots])
+    return AuthWindowShots.Run(authShots);
+
+if (args is ["--auth-window-demo", var demoState, var demoLanguage])
+    return AuthWindowShots.Demo(demoState, demoLanguage);
+
 if (args is ["--resource-fixture-shots", var fixtureShots])
     return ResourceInterfaceTests.FixtureShots(fixtureShots);
 
@@ -118,6 +127,7 @@ try
     MemoryAdapterTests.Run();
     ResourceControlsTests.Run();
     PresentationTests.Run(Path.Combine(root, "presentation"));
+    AuthWindowTests.RunInChildProcess();
     GroupNavigationTests.Run();
     IsolationTests.Run(Path.Combine(root, "isolation"));
     await ArrangementTests.RunAsync(Path.Combine(root, "arrangements"));
@@ -220,7 +230,7 @@ static async Task TestUpdateNetworkBehaviorAsync()
         Assert(captured.RequestUri == AppConfig.UpdateReleasesApiUri && captured.Headers.Authorization is null,
             "Update requests use only the configured public releases endpoint without authentication.");
         Assert(captured.Headers.Accept.Any(value => value.MediaType == "application/vnd.github+json") &&
-               captured.Headers.UserAgent.ToString() == "DRIFTR/2.2.0" &&
+               captured.Headers.UserAgent.ToString() == "DRIFTR/2.2.1" &&
                captured.Headers.Contains("X-GitHub-Api-Version"),
             "Update requests send the required GitHub REST headers.");
     }

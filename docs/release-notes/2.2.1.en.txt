@@ -1,0 +1,14 @@
+DRIFTR 2.2.1 fixes the sign-in window.
+
+- The email and password fields now show their text in full, at every Windows display scale (100%% to 200%%). Text was cut off in 2.2.0.
+- The password field now matches the email field: same size, colours, focus outline and text position.
+- The sign-in and registration fields show a short hint while empty.
+- The title bar follows the DRIFTR dark theme. The window keeps the standard Windows title bar and buttons.
+- On small or high-scale screens the window fits the screen, and the form scrolls if needed. In 2.2.0, Create account could cut off the bottom of the window.
+- The sign-in window is available in English and Portuguese (Brazil). Use EN / PT at the bottom; DRIFTR remembers the choice.
+- Press Enter to sign in.
+- Text boxes elsewhere in DRIFTR (Resource Manager search, game and account names) now use their intended size and spacing.
+
+Your account, license, games, sessions, device and saved sign-in are not changed. If you are on 2.2.0, DRIFTR offers this update in the app.
+
+The installer still has no code-signing certificate, so Windows SmartScreen may ask you to confirm the first time. That is expected. You can always download the installer manually from the release page and compare its SHA-256 with the one published on getdriftr.com.
